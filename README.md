@@ -53,6 +53,7 @@ src/
   engine.js         the schedule builder: legs -> turns -> rotations
   validate.js       the ten checks, re-derived independently of the engine
   reliability.js    delays: 200 simulated days of the finished schedule, and a storm on one of them
+  airport.js        an airport up close: real gates for the schedule, the way to the runway, who is where
   suggest.js        fix / fill / grow
   seatmap.js        cabin rules: seats, exits, monuments, seat designs
   cabin3d.js        the cabin in 3D (WebGL2, no library): shapes, light, camera
@@ -63,6 +64,7 @@ src/
     dot_db1c.json   12,241 US markets from DOT DB1C + gravity-model sizes
     intl_pax.json   24,525 international pairs from the OAG/MIDT sheet (tools/intl_pax.py)
     geo.json        coastlines and borders for the map; Europe's from Natural Earth (tools/geo_europe.py)
+    layouts.jsonl   runways, taxiways, terminals and gates of each airport, one a line, from OpenStreetMap (tools/airport_osm.py, then tools/airport_layouts.py)
     stations.json   the bases
     fleet.json      aircraft types and the pinned roster
     config.json     hubs, banks, curfews, feed modes, spacing, red-eye seeds
@@ -230,6 +232,28 @@ A red-eye leaves 21:00 to 23:00 local and lands 05:00 to 09:00, aiming for 06:45
 in that window lands by 09:00 may leave from 17:00 instead (`redDepEvening`), so
 RDU–LHR leaves at 17:35 and lands at 06:43. No route in the shipped network needs
 it.
+
+### Airport layouts
+
+The Map tab opens any airport in the table, drawn from OpenStreetMap.
+`tools/airport_osm.py` fetches the raw data once into `osm-cache/` (gitignored),
+and `tools/airport_layouts.py` turns it into `src/data/layouts.jsonl`. The page
+never calls OpenStreetMap: `build.py` writes one small file an airport into
+`dist/ap.<hash>/`, fetched when somebody opens it, and the single-file builds
+carry only the bases they ship with. The data is © OpenStreetMap contributors
+under the Open Database Licence, and `layouts.jsonl` is offered under the same
+one. The map and Help carry the credit, and it has to stay.
+
+Runways, terminals, gates and their numbers are as mapped. A gate whose stand is
+not mapped gets one square to the wall. An airport with few gates mapped, or
+none, gets places on its apron, or beside its terminal or runway where no apron
+is mapped, and one with no runway gets a plain drawn layout. Cargo ramps,
+private-jet terminals and closed buildings are never used as gates.
+`src/airport.js` gives each of the engine's gates a real one and works out the
+taxiing. It reads the schedule and writes nothing back; which gates an airline
+holds, which runway is in use and the taxi speeds are judgement.
+
+### Demand
 
 US demand is real: DOT DB1C Market data, the O&D product that replaced DB1B in
 July 2025, 40% ticket sample, eleven months (Jul 2025 – May 2026).

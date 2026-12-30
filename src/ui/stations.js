@@ -33,6 +33,8 @@ function drawGateChart(){
   if(!STA.includes(gateSt)) gateSt = STA[0];
   pick.innerHTML = STA.map(s => `<option value="${s}"${s === gateSt ? " selected" : ""}>${s} ${esc(AP[s] ? AP[s][0] : "")}</option>`).join("");
   pick.onchange = () => { gateSt = pick.value; drawGateChart(); };
+  $("#gateSee").onclick = () => guard(() => openAirport(gateSt));
+  if(!layoutOf(gateSt)) wantLayout(gateSt).then(() => { if(tab === "stations") drawGateChart(); });   // the airport's own gate names
   const ap = gateSt, DAY = 1440, wrap = m => mod(m, DAY), X = m => (m / DAY * 100).toFixed(3);
   const pieces = (a, b) => { const s0 = wrap(a), len = Math.min(DAY, b - a);
     return s0 + len <= DAY ? [[s0, s0 + len]] : [[s0, DAY], [0, s0 + len - DAY]]; };
@@ -78,13 +80,13 @@ function drawGateChart(){
     let used = 0, bars = "";
     for(const p of byGate.get(g)){
       used += p.e - p.s;
-      const tip = `Gate ${g} · in ${code} ${p.a.fn} from ${p.a.o} at ${hhmm(p.s)} · out ${code} ${p.b.fn} to ${p.b.d} at ${hhmm(p.e)}`
+      const tip = `Gate ${gateName(ap, g)} · in ${code} ${p.a.fn} from ${p.a.o} at ${hhmm(p.s)} · out ${code} ${p.b.fn} to ${p.b.d} at ${hhmm(p.e)}`
         + ` · ${p.a.t} · ${hrsHM((p.e - p.s) / 60)} on the gate${p.night ? ", overnight" : ""}`;
       bars += pieces(p.s, p.e).map(([x0, x1]) => `<span class="tl-fl${p.night ? " gt-night" : ""}" style="left:${X(x0)}%;width:${X(x1 - x0)}%"`
         + ` title="${esc(tip)}"><span>${esc(p.a.t)}</span></span>`).join("");
     }
     const conc = key(g)[0];
-    html += `<div class="gt-row${prev && conc !== prev ? " gt-first" : ""}"><div class="gt-lab">${esc(g)}</div>`
+    html += `<div class="gt-row${prev && conc !== prev ? " gt-first" : ""}"><div class="gt-lab">${esc(gateName(ap, g))}</div>`
       + `<div class="tl-track">${back}${bars}</div><div class="gt-end">${hrsHM(used / 60)}</div></div>`;
     prev = conc;
   }

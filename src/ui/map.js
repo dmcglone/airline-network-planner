@@ -90,6 +90,8 @@ function restyle(){
 }
 
 function drawMap(){
+  if(APV){ drawAirportMap(); return; }
+  if($("#pane-map").classList.contains("ap-on")) paintMapMode();
   const fs=$("#mStation").value, ft=$("#mType").value, lab=$("#mLab").checked;
   const svg=$("#map");
   if(!VIEW) fitView();
@@ -164,6 +166,7 @@ function drawMarketSide(){
 }
 function drawMapSide(){
   const box=$("#mapside");
+  if(APV){ drawAirportSide(); return; }
   if(mapMkt){ drawMarketSide(); return; }
   if(!mapSel && LIVE.sel!==null && drawFlightSide()) return;
   if(!mapSel){
@@ -179,11 +182,13 @@ function drawMapSide(){
     +`<div class="mkt"><span>Departures / day</span><span class="m">${st.dep}</span></div>`
     +`<div class="mkt"><span>Markets</span><span class="m">${mine.length}</span></div>`
     +`<div class="mkt"><span>Gates in use</span><span class="m">${M.gateCount[mapSel]||0}</span></div>`
-    +`<div style="display:flex;gap:6px;margin:11px 0">`
+    +`<div style="display:flex;gap:6px;margin:11px 0;flex-wrap:wrap">`
+    +`<button class="btn sm primary" id="goAirport">See the airport</button>`
     +`<button class="btn sm" id="goBoard">Open airport board</button>`
     +`<button class="btn sm" id="clrSel">Clear</button></div>`
     + mine.map(m=>{const o=m.a===mapSel?m.b:m.a;
         return `<div class="mkt"><span class="m">${o}</span><span>${m.freq} a day<span class="dim"> · ${fmt(m.nm)} nm</span></span></div>`;}).join("");
+  $("#goAirport").onclick=()=>guard(()=>openAirport(mapSel));
   $("#goBoard").onclick=()=>{ boardAp=mapSel; $("#bAp").value=mapSel+" — "+AP[mapSel][0];
     tab="board"; drawTabs(); TABS.forEach(([x])=>$("#pane-"+x).hidden=x!=="board"); draw(); };
   $("#clrSel").onclick=()=>{ mapSel=null; drawMap(); };
@@ -227,7 +232,8 @@ function drawFlightSide(){
         : cell("After its costs", moneyK(net), net<0 ? "costs more than it earns" : "before ownership and overhead", net<0)) + `</div>`
       + (est ? `<p class="note">Most of this flight's demand is estimated, so treat its money as a rough guide.</p>` : "");
   }
-  const X = flightNow(f, liveClock()), lateAt = x => { if(!X.D) return ""; const j = X.D.F.findIndex(y => y.id === x.id), v = Math.round(X.D.late[X.q - X.i + j]);
+  // the end it is at, or going to; nothing when that airport is already on screen
+  const X = flightNow(f, liveClock()), endAt = X.up || X.landed ? f.d : f.o, seeAt = APV && APV.ap === endAt ? null : endAt, lateAt = x => { if(!X.D) return ""; const j = X.D.F.findIndex(y => y.id === x.id), v = Math.round(X.D.late[X.q - X.i + j]);
     return v >= REL_LATE ? `<span class="fl-l">+${durHM(v)}</span>` : ""; };
   const end = (ap, word, t, plan) => `<div><b>${esc(ap)}</b><span>${esc(cityName(ap))}</span><span class="mono">${word} ${hhmm(t)}</span>`
     + (Math.abs(mod(Math.round(t) - plan + 720, 1440) - 720) >= 5 ? `<span class="dim">planned ${hhmm(plan)}</span>` : "") + `</div>`;
@@ -241,8 +247,9 @@ function drawFlightSide(){
     + `<div class="fl-day"><span class="k">This aircraft today</span>${legs.map(x=>
         `<button class="fl-leg${x===f?" on":""}" data-flgo="${x.fn}"${x===f?` aria-current="true"`:""}><span class="mono">${hhmm(x.dep)}</span><b>${esc(x.o)}–${esc(x.d)}</b><span class="dim">${lateAt(x)}${hrsHM(x.blkMin/60)}</span></button>`).join("")}</div>`
     + (rot ? `<p class="note">${hrsHM(rot.block)} of flying, then overnight at ${esc(cityName(rot.ron))}. Times are local.</p>` : "")
-    + `<button class="btn sm" id="flSeats">Look inside</button></div>`;
-  $("#clrSel").onclick = ()=>{ LIVE.sel=null; drawMapSide(); drawPlanes(); };
+    + `<div class="fl-go"><button class="btn sm" id="flSeats">Look inside</button>${seeAt ? `<button class="btn sm" id="flSee">See it at ${esc(seeAt)}</button>` : ""}</div></div>`;
+  $("#clrSel").onclick = ()=>{ LIVE.sel=null; if(APV) APV.follow=false; drawMapSide(); drawPlanes(); };
+  if(seeAt) $("#flSee").onclick = ()=>guard(()=>openAirport(seeAt, f.fn));
   $("#flSeats").onclick = ()=>{ smType=f.t; smAdding=false; smRenaming=false; goTab("fleet"); const p=$("#cvHost")||$("#seatmapPanel"); if(p) p.scrollIntoView({block:"start"}); };
   box.querySelectorAll("[data-flgo]").forEach(b=>b.onclick=()=>{ LIVE.sel=+b.dataset.flgo; drawMapSide(); drawPlanes(); });
   tickFlightSide(liveClock());
@@ -301,6 +308,7 @@ function airborne(now,filt){
   return out;
 }
 function drawPlanes(){
+  if(APV){ tickAirport(); wakeAirport(); return; }
   const svg=$("#map"); if(!svg||!VIEW) return;
   let g=svg.querySelector("#planes");
   if(!g){ g=document.createElementNS("http://www.w3.org/2000/svg","g"); g.id="planes"; svg.appendChild(g); }
@@ -383,6 +391,7 @@ function tickStormStrip(now){
 function playStorm(){
   const st = stormNow(); if(!st) return;
   if(typeof stopMissionDay === "function") stopMissionDay();
+  if(APV) closeAirport();
   $("#liveLate").checked = $("#liveOn").checked = LIVE.on = true; $("#mStation").value = ""; $("#mType").value = "";
   LIVE.sel = null; mapSel = null; mapMkt = null; VIEW = null;
   LIVE.clock = mod(utc(st.at, st.from*60 - 60), 1440); LIVE.speed = 600; $("#liveSpeed").value = "600"; liveStart(0.1);
@@ -394,7 +403,7 @@ function liveTick(){
   if(LIVE.clock!==null && LIVE.speed>0){
     let step=LIVE.speed*LIVE.dt/60;
     if(LIVE.left!==null){ step=Math.min(step,LIVE.left); LIVE.left-=step; }
-    LIVE.clock=mod(LIVE.clock+step,1440);
+    LIVE.clock=mod(LIVE.clock+step,1440); LIVE.at=performance.now();
     if(LIVE.left===0){ LIVE.left=null; LIVE.speed=0; if(LIVE.onEnd) LIVE.onEnd(); }
   }
   if(tab==="map") drawPlanes();
@@ -482,7 +491,7 @@ function liveStart(dt){ LIVE.dt=dt||0.25; clearInterval(LIVE.timer); LIVE.timer=
     VIEW.y=mapDrag.vy-(e.clientY-mapDrag.y)/r.height*VIEW.h; applyView(); });
   const end=()=>{ mapDrag=null; svg.classList.remove("drag"); };
   svg.addEventListener("pointerup",end); svg.addEventListener("pointercancel",end);
-  $("#mIn").onclick=()=>{ VIEW.x+=VIEW.w*.09; VIEW.y+=VIEW.h*.09; VIEW.w*=.82; VIEW.h*=.82; applyView(); };
-  $("#mOut").onclick=()=>{ VIEW.x-=VIEW.w*.11; VIEW.y-=VIEW.h*.11; VIEW.w/=.82; VIEW.h/=.82; applyView(); };
+  $("#mIn").onclick=()=>{ if(APV){ zoomAirport(1.35); wakeAirport(); return; } VIEW.x+=VIEW.w*.09; VIEW.y+=VIEW.h*.09; VIEW.w*=.82; VIEW.h*=.82; applyView(); };
+  $("#mOut").onclick=()=>{ if(APV){ zoomAirport(1/1.35); wakeAirport(); return; } VIEW.x-=VIEW.w*.11; VIEW.y-=VIEW.h*.11; VIEW.w/=.82; VIEW.h/=.82; applyView(); };
   $("#mFit").onclick=()=>{ fitView(true); applyView(); };
 })();

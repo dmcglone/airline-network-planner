@@ -12,7 +12,7 @@ rather than copied:
   @geo  the coastline and border geometry
 Everything else is copied through verbatim.
 """
-import argparse, base64, hashlib, shutil, json, pathlib, sys
+import argparse, base64, functools, hashlib, shutil, json, pathlib, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent
 D = ROOT / "src/data"
@@ -44,8 +44,15 @@ def gen_net(defer_demand=False):
            "stations": load("stations.json")}
     if defer_demand:
         net["demandUrl"] = demand_file()[0]
+        net["layoutsUrl"] = layout_files()[0] + "/"
+        net["layoutsNone"] = " " + " ".join(sorted(set(net["airports"]) - set(layouts()))) + " "
     else:
         net["demand"] = demand()
+        # One file has nowhere to fetch the rest from, so it carries the bases of
+        # the airlines it ships with and draws a plain layout anywhere else.
+        starts = [s["state"] for s in load("starters.json")["starters"]]
+        carry = set(net["stations"]) | {c for s in starts for c in s.get("stations", [])}
+        net["layouts"] = {c: json.loads(layouts()[c]) for c in sorted(carry) if c in layouts()}
     return "\n".join([block("net", net), block("cfg", load("config.json")),
                       block("fleet", load("fleet.json")),
                       block("frames", load("airframes.json")),
@@ -69,6 +76,45 @@ def demand_file():
     so new data is a new address and unchanged data stays cached."""
     text = json.dumps(demand(), separators=(",", ":"))
     return f"demand.{hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]}.json", text
+
+@functools.lru_cache(maxsize=1)
+def layouts():
+    """The airport layouts tools/airport_layouts.py makes, code -> its line."""
+    f = D / "layouts.jsonl"
+    rows = f.read_text(encoding="utf-8").splitlines()[1:] if f.exists() else []      # the first line is the licence
+    return {json.loads(r)["c"]: r for r in rows}
+
+@functools.lru_cache(maxsize=1)
+def layout_files():
+    """The folder the web build puts one file an airport in, and what goes in it.
+    Named by a hash of the contents, for the reason demand_file() gives."""
+    rows = layouts()
+    return f"ap.{hashlib.sha256(chr(10).join(rows.values()).encode('utf-8')).hexdigest()[:12]}", rows
+
+def write_layouts(dist):
+    """Thousands of small files, so a folder that is already complete is kept.
+    serve.py may be building at the same moment, so each build writes in a folder
+    of its own and only a whole one takes the real name."""
+    name, rows = layout_files()
+    home = dist / name
+    whole = lambda: home.is_dir() and sum(1 for _ in home.iterdir()) == len(rows)
+    for old in dist.glob("ap.*"):
+        if old.is_dir() and (old.name != name or not whole()):
+            shutil.rmtree(old, ignore_errors=True)
+    if whole():
+        return
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="writing-", dir=dist))
+    try:
+        for code, row in rows.items():
+            # Windows keeps some names, such as CON and PRN, for itself
+            (tmp / f"{code}_.json").write_text(row, encoding="utf-8")
+        try:
+            tmp.rename(home)
+        except OSError:
+            if not whole():                 # the other build may have got there first
+                raise
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 def gen_geo():
     return "</script>\n" + block("geo", load("geo.json"))
@@ -177,6 +223,7 @@ def main():
         for old in (ROOT / "dist").glob("demand*.json"):     # last build's, under its old name
             old.unlink()
         (ROOT / "dist" / name).write_text(text, encoding="utf-8")
+        write_layouts(ROOT / "dist")
         targets.append(("dist/index.html", inject_site_urls(wrap_standalone(web))))
     if args.target in ("artifact", "both"):
         targets.append(("dist/artifact.html", html))

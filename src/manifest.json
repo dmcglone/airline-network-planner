@@ -14,6 +14,7 @@
  "src/engine.js",
  "src/validate.js",
  "src/reliability.js",
+ "src/airport.js",
  "src/economics.js",
  "src/revenue.js",
  "src/seatmap.js",
@@ -49,6 +50,7 @@
  "src/ui/money.js",
  "src/ui/events.js",
  "src/ui/map.js",
+ "src/ui/airportmap.js",
  "src/ui/board.js",
  "src/boot.js",
  "src/foot.html"

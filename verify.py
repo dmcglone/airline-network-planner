@@ -678,6 +678,88 @@ def check_storm(b, page_url):
     if errs: out.append(("page errors", False, str(errs[:2])))
     sp.close(); return out
 
+def check_layout_file():
+    """src/data/layouts.jsonl: the licence, and every airport well formed."""
+    root = pathlib.Path(__file__).parent; rows = (root/"src/data/layouts.jsonl").read_text(encoding="utf-8").splitlines(); bad = []
+    table = json.loads((root/"src/data/airports.json").read_text(encoding="utf-8")); codes = []
+    if "OpenStreetMap" not in json.loads(rows[0]).get("licence", ""): bad.append("no licence line")
+    for r in rows[1:]:
+        d = json.loads(r); c = d["c"]; codes.append(c); lines = [x[3] for x in d["rw"]] + d.get("tw", []) + [s[2] for s in d.get("st", [])]
+        if c not in table or not d["rw"] or any(len(q) < 4 or len(q) % 2 or not all(isinstance(v, int) for v in q) for q in lines): bad.append(c)
+        elif max(abs(v) for x in d["rw"] for v in x[3][:2]) > 24000: bad.append(c + " has a runway 12 km off")
+        elif any(ch in s[0] for s in d.get("st", []) for ch in "<>&\""): bad.append(c + " has markup in a gate name")
+    if codes != sorted(set(codes)): bad.append("out of order, or twice")
+    if len(codes) < 0.95*len(table): bad.append(f"only {len(codes)} of {len(table)}")
+    return [("the layout file", not bad, f"{len(codes):,} of {len(table):,} airports, sorted and credited" if not bad else "; ".join(bad[:5]))]
+
+AIRPORT_DAY = """async codes => { const out = [];
+  for(const c of codes){ const Y = await wantLayout(c), X = airportDay(c, null), used = [...X.gates.values()], bad = [];
+    const need = new Map(); for(const f of M.flights){ if(f.o === c) need.set(f.gDep, 1); if(f.d === c) need.set(f.gArr, 1); }
+    if(Y.drawn) bad.push('drawn, not mapped');
+    if(X.gates.size !== need.size || need.size !== M.gateCount[c]) bad.push(`${X.gates.size} real gates for ${need.size}`);
+    if(new Set(used.map(g => g.i)).size !== used.length || new Set(used.map(g => g.name)).size !== used.length) bad.push('a stand or a name used twice');
+    const lost = X.stops.filter(p => !p.st || !p.w); if(lost.length) bad.push(lost.length + ' aircraft with no way to a gate');
+    // when each stop really is on its gate, and on the runway
+    const strip = new Map(), on = (r, t) => { const L = strip.get(r) || []; L.push(((t % 1440) + 1440) % 1440); strip.set(r, L); };
+    let off = 0; for(const p of X.stops){ off = Math.max(off, Math.abs(p.dock - p.s), p.gone - p.e); if(p.gone < p.e) bad.push(p.b.fn + ' left early'); on(X.rw.inn.r.ref, p.land); on(X.rw.out.r.ref, p.off); }
+    if(off > 15) bad.push('a gate time moved ' + off.toFixed(1) + ' minutes');
+    for(const L of strip.values()){ L.sort((a, b) => a - b); for(let i = 1; i < L.length; i++) if(L[i] - L[i-1] < GROUND.gap - 0.05){ bad.push('two on a runway at once'); break; } }
+    // no two aircraft in one place while parked, at any minute
+    let peak = 0; for(let t = 0; t < 1440; t += 1){ const v = onField(X, t).filter(v => v.q.st === 'gate'), at = new Set(v.map(x => x.p.st.i)); peak = Math.max(peak, v.length); if(at.size !== v.length){ bad.push('two aircraft on a stand at ' + t); break; } }
+    if(!peak) bad.push('nothing ever parked');
+    out.push({c, n: used.length, bad}); }
+  return out; }"""
+
+def check_airport(b, page_url):
+    """An airport up close. The layout is OpenStreetMap's, so what is tested is what
+    the planner does with it: a real gate for every gate the engine counted, no two
+    aircraft in one, gate times kept, and the schedule left alone."""
+    out = []; sp = b.new_page(viewport={"width":1280,"height":1000}); sp.set_default_timeout(15000)
+    errs = []; sp.on("pageerror", lambda e: errs.append(str(e)))
+    ready = lambda: (sp.wait_for_function("()=>typeof demandSettled !== 'undefined' && demandSettled && econReady()"), sp.wait_for_timeout(300))
+    opened = lambda c: sp.wait_for_function("c => APV && APV.ap === c && APV.Y && APV.land", arg=c)
+    seen = "()=>[M.flights.map(f => [f.id, f.depX, f.blkMin, f.gDep, f.gArr].join()).join('|'), JSON.stringify(headline()), JSON.stringify(state)]"
+    try:
+        sp.goto(page_url); ready(); sp.evaluate("()=>{ startAirline('__example'); dismissHint(true); }"); ready(); was = sp.evaluate(seen)
+        r = sp.evaluate(AIRPORT_DAY, sp.evaluate("()=>STA")); bad = [f"{x['c']}: {', '.join(x['bad'][:3])}" for x in r if x["bad"]]
+        out.append(("real gates", not bad, f"{sum(x['n'] for x in r)} gates at {len(r)} bases, each on a real one, for a whole day" if not bad else "; ".join(bad)))
+        # Through the page: open one, tap an aircraft, tap a gate, look somewhere unserved, come back.
+        sp.click("#tab-map"); sp.click("[data-mapmode='airport']"); home = sp.evaluate("()=>APV.ap"); opened(home)
+        busy = sp.evaluate("()=>{ LIVE.speed = 0; const X = airportDay(APV.ap, null); let best = 0, n = -1; for(let t = 0; t < 1440; t += 10){ const k = onField(X, t).filter(v => v.q.st === 'gate').length; if(k > n){ n = k; best = t; } } LIVE.clock = best; drawPlanes(); return n; }")
+        spot = "()=>{ const X = airportDay(APV.ap, mapDay()), [w, h] = apSize(), v = onField(X, smoothClock()).find(v => v.q.st === 'gate' && Math.hypot(v.q.x - APV.cam.x, v.q.y - APV.cam.y) < 260/APV.cam.z); return [(v.q.x - APV.cam.x)*APV.cam.z + w/2, (v.q.y - APV.cam.y)*APV.cam.z + h/2, flightNo(flightOf(v).fn)]; }"
+        sp.wait_for_timeout(500); box = sp.locator("#apMap").bounding_box(); x, y, no = sp.evaluate(spot); sp.mouse.click(box["x"] + x, box["y"] + y); card = sp.evaluate("()=>$('#mapside h3').textContent")
+        sp.click("#clrSel"); sp.click("#apGates"); sp.wait_for_timeout(500); gx, gy, name = sp.evaluate("()=>{ const s = APV.signs.find(s => s[0] > 150 && s[1] > 60 && s[0] < apSize()[0] - 40 && s[1] < apSize()[1] - 60 && airportDay(APV.ap, null).used.has(s[2])); return [s[0], s[1], [...gatesAt(APV.ap).values()].find(g => g.i === s[2]).name]; }")
+        sp.mouse.click(box["x"] + gx, box["y"] + gy); gate = sp.evaluate("()=>$('#mapside h3').textContent + '/' + document.querySelectorAll('#mapside [data-apgo]').length")
+        paint = sp.evaluate("()=>{ const c = $('#apMap'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = new Set(); for(let i = 0; i < d.length; i += 4*997) n.add(d[i] >> 4 << 8 | d[i+1] >> 4 << 4 | d[i+2] >> 4); return n.size; }")
+        credit = sp.evaluate("()=>{ const a = $('#osmBy'), r = a.getBoundingClientRect(); return r.width > 60 && a.href; }")
+        sp.fill("#apFind", "CDG"); sp.locator("#mapBar .aclist div").first.dispatch_event("mousedown"); opened("CDG"); away = sp.evaluate("()=>$('#mapside').textContent + ' ' + APV.Y.drawn"); sp.click("[data-mapmode='network']"); back = sp.evaluate("()=>[APV, $('#map').getBoundingClientRect().width > 300, $('#apMap').getBoundingClientRect().width]")
+        good = busy > 9 and card == no and gate.startswith(f"Gate {name}/") and not gate.endswith("/0") and paint > 25 and credit == "https://www.openstreetmap.org/copyright" and "fly here yet" in away and "undefined" in away and back == [None, True, 0]
+        out.append(("airport, by hand", good, f"{busy} parked at {home}: an aircraft, gate {name}, an airport nobody serves and back" if good else json.dumps([busy, card, no, gate, name, paint, credit, away[:90], back])))
+        # The Board, the gate chart and the map have to call one gate the same thing.
+        r = sp.evaluate("""async ()=>{ const ap = STA[1], f = M.flights.filter(f => f.o === ap).sort((a, b) => a.dep - b.dep)[0], X = airportDay(ap, null), want = X.stops.find(p => p.b === f).gate;
+          boardAp = ap; $('#bWhen').value = 'all'; goTab('board'); const row = [...document.querySelectorAll('#fidsDep tr')].find(r => r.textContent.includes(flightNo(f.fn))); const board = row.querySelector('.gate').textContent; $('#bWhen').value = 'now';
+          gateSt = ap; goTab('stations'); const chart = [...document.querySelectorAll('#gateChart .tl-fl')].find(b => b.title.includes(`out ${state.code || BRAND.code} ${f.fn} `)).title.split(' ')[1]; return {want, board, chart, engine: f.gDep}; }""")
+        good = r["want"] == r["board"] == r["chart"]
+        out.append(("one name for a gate", good, f"gate {r['want']} on the map, the Board and the gate chart" if good else json.dumps(r)))
+        # A late day, with a storm there: still one aircraft to a stand, and nothing outside the map moves.
+        r = sp.evaluate("""()=>{ $('#liveLate').checked = true; const X = airportDay(STA[1], mapDay()); let worst = 0, n = 0; for(let t = 0; t < 1440; t += 5){ const v = onField(X, t); n += v.length; worst = Math.max(worst, v.length); if(v.some(x => !isFinite(x.q.x + x.q.y + x.q.h))) return 'an aircraft nowhere'; } $('#liveLate').checked = false; return n > 1000 ? '' : 'empty: ' + n; }""")
+        now = sp.evaluate(seen); good = not r and now == was
+        out.append(("airports only read", good, "a delayed day flown there, and the schedule, headline and airline are as they were" if good else json.dumps([r, [x == y for x, y in zip(now, was)]])))
+        # Nobody has mapped it, or the file does not come: a plain layout with enough gates.
+        r = sp.evaluate("""()=>{ const bad = []; for(const n of [0, 1, 7, 8, 30, 75]){ const Y = readLayout(drawnLayout('ZZZ', n)), G = taxiMap(Y), r = shortest(G, [[0, 0]]); if(Y.st.length < n || new Set(Y.st.map(s => s.name)).size !== Y.st.length) bad.push(n + ' gates'); if(Y.st.some(s => !isFinite(r.cost[s.node]))) bad.push(n + ': a stand cut off'); }
+          for(let i = 0; i < 3; i++) for(const s of [3, 30, 60]){ const Y = readLayout(drawnLayout('ZZZ', s)), d = {L: 44.5, S: 35.8, min: 32}, P = Y.st.map(q => parked(q, d)); if(P.some((a, i) => P.some((b, j) => j > i && !roomFor(a, b, 3)))) bad.push(s + ': stands too close'); } return bad; }""")
+        sp.route("**/ap.*/**", lambda x: x.abort()); lone = sp.evaluate("()=>Object.keys(M.apStats).find(c => !layoutOf(c) && hasLayout(c))"); sp.evaluate("c=>openAirport(c)", lone); opened(lone); said = sp.evaluate("()=>$('#mapside').textContent")
+        sp.unroute("**/ap.*/**"); sp.evaluate("()=>closeAirport()"); sp.evaluate("c=>openAirport(c)", lone); sp.wait_for_function("()=>APV.Y && !APV.Y.drawn"); again = sp.evaluate("()=>$('#mapside').textContent")
+        good = not r and "did not load" in said and "did not load" not in again
+        out.append(("a plain layout", good, f"up to 75 gates with room between; {lone} got one offline, and the real one on the next look" if good else json.dumps([r, said[:120], again[:120]])))
+        sp.evaluate("()=>{ startAirline('hub'); }"); ready(); sp.wait_for_timeout(300); kept = sp.evaluate("()=>[APV.ap, $('#mapside').textContent.length > 20]"); sp.reload(); ready(); sp.click("#tab-map"); sp.wait_for_timeout(300); after = sp.evaluate("()=>[APV, document.querySelectorAll('#dots circle').length > 20]")
+        good = kept[1] and after == [None, True]
+        out.append(("airport, then reload", good, "changing airline keeps the view, and a reload opens on the network" if good else json.dumps([kept, after])))
+    except Exception as e:
+        out.append(("airport", False, "threw: " + str(e).splitlines()[0][:200]))
+    if errs: out.append(("page errors", False, str(errs[:2])))
+    sp.close(); return out
+
 def check_links(b, page_url):
     """Opening a link must not cost anybody their airline, and a score to beat
     must not give the answer away.
@@ -901,6 +983,7 @@ def main():
         links_report = check_links(b, page_url)
         delays_report = check_delays(b, page_url)
         storm_report = check_storm(b, page_url)
+        airport_report = check_airport(b, page_url) + check_layout_file()
         drawings_report = check_drawings(b, page_url) + check_flight(b, page_url) + check_cabin(p, page_url)
         b.close()
     srv.shutdown()
@@ -945,6 +1028,11 @@ def main():
 
     print("\na storm (flown again in Python, then read off the page):")
     for name, good, note in storm_report:
+        ok &= good
+        print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
+
+    print("\nan airport up close (OpenStreetMap's layout, the planner's day):")
+    for name, good, note in airport_report:
         ok &= good
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
 

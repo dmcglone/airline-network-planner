@@ -240,7 +240,32 @@ const MODEL_SECTIONS = [
          airport. Show an ordinary day's delays puts one day from the Delays tab
          on the board, with its storm if you have sent one, and says when an aircraft
          came in late or the storm held it. It is off by default and the schedule
-         underneath stays the same.`]
+         underneath stays the same.`,
+        `Gates go by the airport's own numbers. Which ones are yours is worked out
+         for the airport map.`]
+  },
+  {
+    id: "airport", page: true, h: "How the airport map works",
+    p: [`Runways, taxiways, terminals, jet bridges and gate numbers come from
+         OpenStreetMap, as its volunteers have drawn them. Some are out of date or
+         incomplete. Where a gate is on the map and its parking place is not, the
+         planner puts one square to the wall beside it. An airport with few
+         gates mapped, or none, gets places on its apron, and one with no runway
+         mapped gets a plain layout.`,
+        `Your schedule decides how many gates you need and which aircraft share one.
+         The planner then picks real gates for them, close together, each with room
+         for the largest aircraft that uses it. When the gates run out, the rest go
+         to stands away from the terminal. Which gates an airline holds is not in
+         the data, so these are a guess.`,
+        `Gate times are your schedule's. What happens between the gate and the
+         runway is worked out for the picture and changes no figure anywhere else.
+         Aircraft use the longest runways, into a westerly wind, or an easterly one
+         in the tropics. They taxi at about 17 knots, and each runway takes one a
+         minute. To keep clear of each other, some push back or park a few minutes
+         off the timetable.`,
+        `Only your aircraft are shown. Other airlines, roads and car parks are left
+         out. The light follows the sun at that airport as it would be in March or
+         September.`]
   },
   {
     id: "delays", page: true, h: "How delays are worked out",
@@ -396,6 +421,9 @@ const MODEL_SECTIONS = [
          and 121.391.`,
         `Delay data: US DOT Bureau of Transportation Statistics, Airline On-Time
          Statistics and Delay Causes, January to October 2026.`,
+        `Airport layouts: © OpenStreetMap contributors, openstreetmap.org/copyright,
+         under the Open Database Licence. The layout files this site serves are
+         offered under the same licence.`,
         `Display type: Barlow Condensed by Jeremy Tribby, under the SIL Open Font
          License, served from this site.`]
   }

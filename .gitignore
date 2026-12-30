@@ -14,3 +14,6 @@ revenue.json
 # Claude Code: personal, per-machine
 CLAUDE.local.md
 .claude/settings.local.json
+
+# Raw OpenStreetMap answers, refetched by tools/airport_osm.py
+osm-cache/

@@ -141,7 +141,7 @@
     </div>
     <div class="panel">
       <h2>Gates <span class="sub">One row per gate and one bar per aircraft on it, in the station's local time</span></h2>
-      <div class="toolbar"><select id="gateSt" aria-label="Station"></select>
+      <div class="toolbar"><select id="gateSt" aria-label="Station"></select> <button class="btn sm" id="gateSee">See the airport</button>
         <span class="dim" id="gateSum" style="font-size:12.5px"></span></div>
       <div class="gt-chart" id="gateChart"></div>
     </div>
@@ -224,21 +224,22 @@
 
   <section class="pane" id="pane-map" role="tabpanel" aria-labelledby="tab-map" tabindex="0" hidden>
     <div class="panel">
-      <h2>Route map <span class="sub" id="mapCount"></span></h2>
-      <div class="toolbar">
-        <select id="mStation"><option value="">Whole network</option></select>
-        <select id="mType"><option value="">All gauges</option></select>
-        <label style="font-size:12.5px;color:var(--ink-2);display:flex;gap:6px;align-items:center">
-          <input type="checkbox" id="mLab" checked> Airport codes</label>
+      <h2><span id="mapTitle">Route map</span> <span class="sub"><span id="mapCount"></span> <button type="button" class="gterm explain of-ap" data-explain="airport">How this works</button></span></h2>
+      <div class="toolbar" id="mapBar">
+        <span class="seg" role="group" aria-label="What the map shows"><button data-mapmode="network" aria-pressed="true">Network</button><button data-mapmode="airport" aria-pressed="false">Airport</button></span>
+        <select id="apPick" class="of-ap" aria-label="Airport"></select>
+        <span class="ac of-ap"><input id="apFind" type="text" placeholder="Any airport: code or city" autocomplete="off" maxlength="40" aria-label="Find any airport"></span>
+        <select id="mStation" class="of-net"><option value="">Whole network</option></select>
+        <select id="mType" class="of-net"><option value="">All gauges</option></select>
+        <label class="of-net mb-l"><input type="checkbox" id="mLab" checked> Airport codes</label>
         <span style="border-left:1px solid var(--line);padding-left:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <label style="font-size:12.5px;color:var(--ink-2);display:flex;gap:6px;align-items:center">
-            <input type="checkbox" id="liveOn" checked> Live traffic</label>
+          <label class="of-net mb-l"><input type="checkbox" id="liveOn" checked> Live traffic</label>
           <label style="font-size:12.5px;color:var(--ink-2);display:flex;gap:6px;align-items:center" title="Fly one simulated day from the Delays tab, with late aircraft marked">
             <input type="checkbox" id="liveLate"> Delays</label>
           <button class="btn sm" data-storm="pick" title="Shut an airport for a few hours">Storm</button>
           <button class="btn sm" id="liveNow">Now</button>
           <select id="liveSpeed" title="Playback speed">
-            <option value="1">real time</option><option value="30">30&times;</option>
+            <option value="1">real time</option><option value="10">10&times;</option><option value="30">30&times;</option>
             <option value="120" selected>120&times;</option><option value="600">600&times;</option></select>
           <span class="mono" id="liveClock" style="font-size:13px;font-weight:600"></span>
         </span>
@@ -250,7 +251,7 @@
         <div class="mapwrap" id="mapwrap">
           <div class="mapctl">
             <button class="btn sm" id="mIn">+</button><button class="btn sm" id="mOut">&minus;</button>
-            <button class="btn sm" id="mFit">Fit all</button>
+            <button class="btn sm of-net" id="mFit">Fit all</button><button class="btn sm of-ap" id="apGates">Gates</button><button class="btn sm of-ap" id="apWhole">Whole airport</button>
           </div>
           <div class="maplegend">
             <div class="mono" style="font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)">Flights per day</div>
@@ -261,6 +262,8 @@
             <div style="margin-top:4px" id="legPlanes"><svg class="legplane" viewBox="-.5 -.5 1 1" aria-hidden="true"><use href="#planeTop"/></svg>Aircraft in flight</div>
           </div>
           <svg id="map" role="img" aria-label="Route map"></svg>
+          <canvas id="apMap" role="img" aria-label="Airport map"></canvas>
+          <a class="osmby" id="osmBy" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OpenStreetMap contributors</a>
         </div>
         <div class="mapside" id="mapside"></div>
       </div>
@@ -273,6 +276,7 @@
       <div class="toolbar">
         <label style="font-size:12.5px;color:var(--ink-2)">Airport</label>
         <span class="ac" style="min-width:270px"><input type="text" id="bAp" class="grow" placeholder="Type a code or city, like PHL or Nashville" autocomplete="off"></span>
+        <button class="btn sm" id="bSee">See the airport</button>
         <select id="bWhen"><option value="now">Starting from now</option><option value="all">Full day, 00:00 onward</option></select>
         <label style="font-size:12.5px;color:var(--ink-2);display:flex;gap:6px;align-items:center">
           <input type="checkbox" id="bIrr"> <span id="bIrrSay">Show an ordinary day's delays</span></label>

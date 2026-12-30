@@ -47,6 +47,10 @@ EXTRA = {
 }
 
 
+# Rows airports.dat has in the wrong place, and the published reference point. Oslo
+# was nine kilometres off, which left its airport map empty.
+MOVED = {"OSL": (60.2028, 11.0839)}
+
 # Rows airports.dat leaves without a zone, in countries with more than one
 ZONE = {"RMU": "Europe/Madrid", "CDT": "Europe/Madrid", "BNJ": "Europe/Berlin"}
 
@@ -108,7 +112,8 @@ def main():
                 skipped.append(iata); continue
             tz = next(iter(zones[ctry]))
         off = offset(tz)
-        ap[iata] = [short(name), city, round(float(row[6]), 4), round(float(row[7]), 4), off, ctry]
+        lat, lon = MOVED.get(iata, (float(row[6]), float(row[7])))
+        ap[iata] = [short(name), city, round(lat, 4), round(lon, 4), off, ctry]
         added += 1
     for iata, (name, city, lat, lon, tz, ctry) in EXTRA.items():
         if iata in listed and iata not in ap:

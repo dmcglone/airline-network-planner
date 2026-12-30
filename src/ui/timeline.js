@@ -22,6 +22,8 @@ function drawRotTimeline(){
 
   const byLine = new Map();
   for(const f of M.flights){ if(!byLine.has(f.line)) byLine.set(f.line, []); byLine.get(f.line).push(f); }
+  // Tooltips name the real gate at each base. Its layout arrives once, then this draws again.
+  const bases = STA.filter(s => !layoutOf(s)); if(bases.length) Promise.all(bases.map(wantLayout)).then(() => { if(tab === "rot") drawRotTimeline(); });
   const short = new Set(M.fleet.flatMap(f => f.uncovered.map(u => u.id)));
 
   // Each flight in its base's local time, as a continuous clock.
@@ -81,7 +83,7 @@ function drawRotTimeline(){
         // The engine's own red-eye test, so the chart and the Settings count agree.
         const red = isRedeyeFlight(f);
         const tip = `${state.code || BRAND.code} ${f.fn} · ${f.o}→${f.d} · dep ${hhmm(f.dep)} ${f.o} · arr ${hhmm(f.arr)} ${f.d} `
-          + `(local) · ${hrsHM(f.blk)}${f.gDep ? ` · gate ${f.gDep}` : ""}${red ? " · red-eye" : ""}`;
+          + `(local) · ${hrsHM(f.blk)}${f.gDep && layoutOf(f.o) ? ` · gate ${gateName(f.o, f.gDep)}` : ""}${red ? " · red-eye" : ""}`;
         bars += seg(`tl-fl${red ? " red" : ""}`, s, e, tip, `<span>${esc(f.d)}</span>`);
         if(i + 1 < L.length){
           const g0 = e, g1 = L[i + 1].s, idle = g1 - g0 >= IDLE_MIN;

@@ -62,7 +62,9 @@ const GLOSSARY = [
   ["Curfew", "A time window in which an airport will not accept departures or arrivals. "
            + "The builder keeps both out of it, which can take an extra aircraft. One of the ten checks."],
   ["Gate", "A parking position. The planner counts the most it ever needs at once, which is a "
-         + "bank problem rather than a flying problem."]
+         + "bank problem rather than a flying problem."],
+  ["Stand", "A marked parking place for an aircraft. One at a terminal is a gate. One out on the "
+          + "apron has no jet bridge, and passengers reach it by bus or on foot."]
  ]},
  {group:"Demand and money", terms:[
   ["O&D", "Origin and destination: where a passenger actually starts and ends, rather than the "

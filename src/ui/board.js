@@ -32,6 +32,8 @@ function drawBoard(){
   $("#bIrrSay").textContent = st ? `Show the day of the storm at ${st.at}` : "Show an ordinary day's delays";
   if(!M.apStats[ap]){ $("#apsum").innerHTML=`<div class="note">${esc(BRAND.possessive)} does not serve <b>${esc(ap)}</b> in the current network. Pick another airport, or add a route to it on the Network tab.</div>`;
     $("#fidsDep").innerHTML=""; $("#fidsArr").innerHTML=""; return; }
+  // Gates go by the airport's own names, which come with its layout.
+  const named=layoutOf(ap); if(!named) wantLayout(ap).then(()=>{ if(tab==="board" && boardAp===ap) drawBoard(); });
   const when=$("#bWhen").value, now=nowAt(ap);
   const deps=M.flights.filter(f=>f.o===ap), arrs=M.flights.filter(f=>f.d===ap);
   const A=AP[ap];
@@ -55,7 +57,7 @@ function drawBoard(){
         +`<td class="t">${finUse(15)}${esc(flightNo(f.fn))}</td>`
         +`<td><span class="city">${esc(oa?cityName(other):other)}</span> <span class="sub">${other}</span>`
         +`<div class="sub">${esc(oa?oa[0]:"")}</div></td>`
-        +`<td class="gate">${isDep?f.gDep:f.gArr||"—"}</td>`
+        +`<td class="gate">${named && esc(gateName(ap, isDep?f.gDep:f.gArr)) || "—"}</td>`
         +`<td>${f.t}<div class="sub">${SPEC[f.t].seats} seats</div></td>`
         +`<td class="st ${cls}">${esc(txt)}${why?`<div class="sub">${esc(why)}</div>`:""}${f.dow<7?`<div class="sub">${f.dow} days/wk</div>`:""}</td></tr>`;
     }).join("");
@@ -83,6 +85,7 @@ function drawBoard(){
   box.addEventListener("mousedown",e=>{ const d=e.target.closest("[data-code]"); if(!d) return;
     boardAp=d.dataset.code; inp.value=boardAp+" — "+AP[boardAp][0]; box.hidden=true; drawBoard(); });
   inp.addEventListener("blur",()=>setTimeout(()=>{box.hidden=true;},150));
+  $("#bSee").onclick=()=>guard(()=>openAirport(boardAp));
   $("#bWhen").onchange=drawBoard; $("#bIrr").onchange=drawBoard;
   $("#mStation").onchange=()=>{drawMap(); requestAnimationFrame(()=>{restyle(); drawPlanes();});};
   $("#mType").onchange=()=>{drawMap(); requestAnimationFrame(()=>{restyle(); drawPlanes();});}; $("#mLab").onchange=()=>drawMap();

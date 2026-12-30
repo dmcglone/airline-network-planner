@@ -545,7 +545,7 @@ medium adds a setting or a check, large changes the engine or needs new data.
 | 3 | An eight-week scorecard per route (airline.game) | **Route card.** One place for a route's load, fares, result, connections, punctuality and the one tested change that helps it most. The figures exist; they sit in four tabs | small |
 | 4 | Community livery templates, paid extras (airline-simulator) | **A livery per aircraft type, and a link that carries only the design.** Free, no server | small |
 | 5 | Achievements (airline-simulator) | **Logbook of planning firsts** (item 13), kept in the browser | small |
-| 6 | Real gates and slots (airline.game) | **Gate caps** (item 6), with Fix proposing a retiming that has been tested. A count for each airport, without drawing terminals | medium |
+| 6 | Real gates and slots (airline.game) | **Gate caps** (item 6), with Fix proposing a retiming that has been tested. The real gates are drawn now (item 15), so a cap could start from how many an airport has | medium |
 | 7 | Range that depends on seating (airline-simulator) | **Payload and range** (item 10): fewer seats fly further, shown on the map as the cabin is edited | medium |
 | 8 | Checks and hangars (airline.game) | **Maintenance nights.** Which aircraft sleep at a base long enough for a check, and which never do. Reads the schedule only | medium |
 | 9 | Meals, bags and seat fees (airline.game) | **Fares and service by route** (items 7 and 12). No measured data for what service is worth, so it has to be labelled judgement | medium |
@@ -558,9 +558,28 @@ monthly demand is already in the repo.
 
 **Leave these.** Accounts, a shared economy, alliances, chat, paid tiers and
 leaderboards: they need a server and other players, and planning alone and in
-private is the point of this one. Drawn terminals for 250 airports: a large data
-job for a picture. Departure procedures and runway choice: nice on a map, no
+private is the point of this one. Departure procedures and runway choice: nice on a map, no
 effect on a schedule. Boosts and waiting: this answers at once.
+
+---
+
+## 15. Airports up close
+
+**Built**, December 2026. The Map tab opens any airport in the table and runs the
+day's schedule on it: real terminals, gate numbers, taxiways and runways, with
+aircraft in the airline's livery. Item 14 first said to leave drawn terminals as
+"a large data job for a picture". The picture turned out to be the point, and
+OpenStreetMap had done most of the job.
+
+- **What it is not.** 3D, other airlines' aircraft, roads, car parks and the
+  buildings around the airport. An airport the airline shares with others looks
+  emptier than it is.
+- **What is guessed.** Which gates are the airline's, which runway is in use, and
+  everything about taxiing. No figure elsewhere uses any of it.
+- **What is thin.** Small airports are often mapped as a runway and an apron with
+  no gates. Refetching picks up whatever volunteers have added since.
+- **Next, if wanted.** The network map in the same style: day and night, painted
+  aircraft, and zooming from the network down into an airport.
 
 ---
 

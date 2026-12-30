@@ -32,6 +32,8 @@ python engine.py             reference engine;  python validate.py  its checks
 python economics.py --json   then  node tools/econ_parity.js   (cost, Python vs JS)
 python revenue.py            then  node tools/rev_parity.js    (revenue, Python vs JS)
 python tools/intl_pax.py     refetch the OAG/MIDT sheet -> src/data/intl_pax.json
+python tools/airport_osm.py       fetch airport layouts from OpenStreetMap -> osm-cache/ (45 minutes, resumes)
+python tools/airport_layouts.py   osm-cache/ -> src/data/layouts.jsonl
 npm run deploy               build + wrangler deploy (manual; see below)
 ```
 
