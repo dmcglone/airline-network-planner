@@ -69,7 +69,7 @@ document.addEventListener("input", e=>{
   const t=e.target;
   if(t.dataset && t.dataset.i!==undefined && t.dataset.t){
     const r=state.routes[+t.dataset.i]; if(!r) return;
-    const v=Math.max(0,Math.min(30,Math.round(+t.value||0)));
+    const v=Math.max(0,Math.min(MAX_FREQ,Math.round(+t.value||0)));
     if(v>0) r.mix[t.dataset.t]=v; else delete r.mix[t.dataset.t];
     const n=TYPES.reduce((a,x)=>a+(+r.mix[x]||0),0);
     const cell=t.closest("tr").children[4+TYPES.length];

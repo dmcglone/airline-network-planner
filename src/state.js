@@ -81,7 +81,14 @@ function reconcileGeom(fleet){
    airport in the airport table, and a type code is what Add type accepts. A
    number is kept only if it is a number. Anything else is dropped or reset, and
    the return value counts how many. Everything the planner writes passes
-   through unchanged. A new field that is read from state needs a line here. */
+   through unchanged. A new field that is read from state needs a line here.
+
+   A count also has a limit, because the engine walks every flight. 30 a day is
+   what the box on the Network tab takes, and MAX_TURNS is what a build gets
+   through in a few seconds: up to 10,000 flights a day, six times the example
+   airline. Until 30 Dec 2026 a link could ask for a million flights on one
+   route, which froze the page, and again on every visit once it was saved. */
+const MAX_FREQ = 30, MAX_TURNS = 5000, MAX_ROUTES = 2000, MAX_TYPES = 40;
 const TYPE_CODE_RE = /^[A-Z0-9-]{1,5}$/;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const isStationCode = s => typeof s === "string" && own(AP, s);
@@ -97,13 +104,15 @@ function cleanState(st){
     if(Number.isFinite(x)) return x;
     n++; return d;
   };
-  const keep = (list, ok) => (Array.isArray(list) ? list : []).filter(x => ok(x) || (n++, false));
+  const keep = (list, ok, most = Infinity) => { let left = most;
+    return (Array.isArray(list) ? list : []).filter(x => (ok(x) && left-- > 0) || (n++, false)); };
+  const within = (v, hi, whole) => { const x = Math.min(hi, Math.max(0, whole ? Math.round(v) : v)); if(x !== v) n++; return x; };
   const obj = o => (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
 
-  st.fleet = keep(st.fleet, f => f && typeof f === "object" && isTypeCode(f.t));
+  st.fleet = keep(st.fleet, f => f && typeof f === "object" && isTypeCode(f.t), MAX_TYPES);
   for(const f of st.fleet){
     const base = FLEET_BASE.find(b => b.t === f.t) || {};
-    for(const k in TYPE_DEFAULTS) if(k in f) f[k] = num(f[k], k in base ? base[k] : TYPE_DEFAULTS[k]);
+    for(const k in TYPE_DEFAULTS) if(k in f) f[k] = within(num(f[k], k in base ? base[k] : TYPE_DEFAULTS[k]), Infinity);
   }
   for(const key of ["roster", "pinned"]){
     if(!(key in st)) continue;
@@ -111,15 +120,19 @@ function cleanState(st){
     for(const k of Object.keys(o)){ if(isTypeCode(k)) o[k] = num(o[k], 0); else { delete o[k]; n++; } }
   }
 
-  st.routes = keep(st.routes, r => r && typeof r === "object" && isStationCode(r.o) && isStationCode(r.d));
+  st.routes = keep(st.routes, r => r && typeof r === "object" && isStationCode(r.o) && isStationCode(r.d), MAX_ROUTES);
+  let turns = MAX_TURNS;
   for(const r of st.routes){
     if("dow" in r) r.dow = num(r.dow, 7);
     const mix = obj(r.mix); r.mix = {};
-    for(const k of Object.keys(mix)){ if(isTypeCode(k)) r.mix[k] = num(mix[k], 0); else n++; }
+    for(const k of Object.keys(mix)){
+      if(!isTypeCode(k)){ n++; continue; }
+      r.mix[k] = within(num(mix[k], 0), Math.min(MAX_FREQ, turns), true); turns -= r.mix[k];
+    }
     if("red" in r && typeof r.red !== "number") r.red = r.red ? 1 : 0;
   }
 
-  if("stations" in st) st.stations = keep(st.stations, isStationCode);
+  if("stations" in st) { const seen = new Set(); st.stations = keep(st.stations, s => isStationCode(s) && !seen.has(s) && seen.add(s)); }
   if("roles" in st){
     const o = st.roles = obj(st.roles);
     for(const k of Object.keys(o)){

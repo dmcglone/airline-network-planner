@@ -82,7 +82,7 @@ function build(){
     const [B,T]=key.split("|"); const spec=SPEC[T]; if(!spec) continue;
     const banks=BANKS[ROLE[B]], turn=spec.turn;
     let rem=turns.get(key).slice().sort((x,y)=>(blk(B,y,T)+blk(y,B,T))-(blk(B,x,T)+blk(x,B,T)));
-    let li=0, guard=0;
+    let li=0, guard=0, empty=0;
     while(rem.length && guard++<4000){
       li++; const stag=(li%8)*6; let startbank=banks[(li-1)%3];
       let night=null, isFeed=false, isRed=false;
@@ -149,8 +149,10 @@ function build(){
       } else { t=utc(B,startbank)+stag; latest=t+1440-turn; }
       while(rem.length){
         let pick=null;
+        const tried=new Set();                 // a second turn to the same place comes out the same, and ties keep the first
         for(let i=0;i<rem.length;i++){
-          const d=rem[i], out=blk(B,d,T), back=blk(d,B,T);
+          const d=rem[i]; if(tried.has(d)) continue; tried.add(d);
+          const out=blk(B,d,T), back=blk(d,B,T);
           let dep=null;
           if(ROLE[B]==="Hub"){
             for(const b of banks){ const c=utc(B,b)+stag; if(c>=t-EPS){dep=c;break;} }
@@ -217,7 +219,14 @@ function build(){
         mktAdd(B,night,dep);
         flights.push([B,night,dep,dep+bi,bi]);
       }
-      lines.push({base:B,type:T,ron:night,flights,block});
+      // A day nothing fits in means these markets have no departure time left. The
+      // bank and the stagger come round again every 24 days and nothing else has
+      // moved, so after 24 empty ones the rest cannot be flown. They stay in the
+      // legs, and the first check counts them. Until 30 Dec 2026 an aircraft with
+      // no flights went on from here and the build threw: 30 A320s a day on
+      // AUS-LAS was enough.
+      if(flights.length){ empty=0; lines.push({base:B,type:T,ron:night,flights,block}); }
+      else if(++empty>=24) break;
     }
   }
   // ---- consolidation: fold stub rotations into gaps in other rotations of the same base and gauge ----

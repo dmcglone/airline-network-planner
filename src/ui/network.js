@@ -51,7 +51,7 @@ function drawRoutes(){
       // Without a label a screen reader reads this whole grid as "edit, blank".
       // The column header and the row give sighted users the context; these give
       // it to everyone else.
-      + TYPES.map(x=>`<td class="num"><input type="number" min="0" max="30" data-i="${i}" data-t="${x}"`
+      + TYPES.map(x=>`<td class="num"><input type="number" min="0" max="${MAX_FREQ}" data-i="${i}" data-t="${x}"`
           + ` aria-label="${esc(x+" flights per day, "+r.o+" to "+r.d)}"`
           + ` value="${+r.mix[x]||""}"></td>`).join("")
       + `<td class="num"><b>${n}</b></td>`

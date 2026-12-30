@@ -156,7 +156,7 @@ SLOT=defaultdict(int)   # departures already scheduled at each outstation local 
 for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
     spec=FLEET[T]; banks=BANKS[ROLE[B]]; turn=spec['turn']
     rem=sorted(turns[(B,T)], key=lambda d:-(block(B,d,T)+block(d,B,T)))
-    li=0
+    li=0; empty=0
     while rem:
         li+=1
         stag=(li%8)*6          # spread each bank's push over ~45 minutes
@@ -311,7 +311,13 @@ for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
                 if alt is not None: dep=alt
             mkt_add(B,night,dep)
             flights.append([B,night,dep,dep+bi,bi])
-        lines.append(dict(base=B,type=T,ron=night,flights=flights,block=blk))
+        # No turn fits in a whole day: the markets have no departure time left. Bank and
+        # stagger repeat every 24 days, so after 24 empty ones the rest cannot be flown
+        # and validate.py counts them. This used to go round for ever (30 Dec 2026).
+        if flights: empty=0; lines.append(dict(base=B,type=T,ron=night,flights=flights,block=blk))
+        else:
+            empty+=1
+            if empty>=24: break
 # ---- consolidation pass: fold stub rotations into gaps in other rotations ----
 TGT={t:FLEET[t]['util'] for t in FLEET}
 MAX_SPAN=21*60      # an aircraft's day, first departure to last arrival

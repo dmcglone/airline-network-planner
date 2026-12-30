@@ -186,7 +186,40 @@ def check_untrusted(b, pg, page_url):
         sp.close()
     out.append(_config_bounds(b, page_url))
     out.append(_geom_bounds(b, page_url))
+    out.append(_flight_bounds(b, page_url))
     return out
+
+def _flight_bounds(b, page_url):
+    """The engine walks every flight, so a count from a link is a loop bound. A
+    million flights on one route froze the page, 30 in every box did too, and
+    a negative turn time broke it. Only cleanState() runs here, so a regression
+    fails instead of hanging the test."""
+    sp = b.new_page()
+    try:
+        sp.goto(page_url); sp.wait_for_timeout(3000)
+        r = sp.evaluate("""() => { const bad = [], copy = x => JSON.parse(JSON.stringify(x));
+          const look = (name, wild) => { const st = copy(state); wild(st); const left = cleanState(st);
+            const v = st.routes.flatMap(r => Object.values(r.mix));
+            if(v.some(x => !Number.isInteger(x) || x < 0 || x > 30)) bad.push(name + ': a count of ' + v.find(x => !Number.isInteger(x) || x < 0 || x > 30));
+            if(v.reduce((a, x) => a + x, 0) > 5000) bad.push(name + ': ' + v.reduce((a, x) => a + x, 0) + ' turns');
+            if(st.routes.length > 2000 || st.fleet.length > 40 || st.stations.length > 400) bad.push(name + ': a list too long');
+            if(st.fleet.some(f => ['kt','gnd','turn','rng','util','F','PE','Y'].some(k => f[k] < 0))) bad.push(name + ': a number below zero');
+            if(!left) bad.push(name + ': nothing reported as left out'); };
+          for(const n of [1e6, 1e308, 2.5, -7]) look(String(n), st => { st.routes[0].mix = {A320: n}; });
+          look('30 everywhere', st => { for(const r of st.routes) for(const t of TYPES) r.mix[t] = 30; });
+          look('repeated routes', st => { const b = copy(st.routes); for(let i = 0; i < 20; i++) st.routes.push(...copy(b)); });
+          look('repeated stations', st => { st.stations = Array(5000).fill(st.stations[0]); });
+          look('many types', st => { for(let i = 0; i < 300; i++) st.fleet.push(Object.assign(copy(st.fleet[0]), {t: 'T' + i})); });
+          look('negative times', st => { for(const f of st.fleet){ f.kt = -1; f.turn = -1e6; f.gnd = -1e6; } });
+          // an airline the planner made must come through exactly as it went in
+          for(const [id, st] of [['the example', state], ...STARTERS.map(s => [s.id, Object.assign(baseline(), copy(s.state))])]){
+            const was = JSON.stringify(st), now = copy(st), left = cleanState(now); if(left || JSON.stringify(now) !== was) bad.push(id + ' was changed'); }
+          return bad; }""")
+        return ("flight counts", not r, "30 a box and 10,000 a day at most, own airlines untouched" if not r else "; ".join(r[:4]))
+    except Exception as e:
+        return ("flight counts", False, "threw: " + str(e).splitlines()[0][:160])
+    finally:
+        sp.close()
 
 def _geom_bounds(b, page_url):
     """Cabin numbers become loop bounds too: rows by pitch, windows by cabin
@@ -605,8 +638,20 @@ def check_retimed(pg):
       state.routes = JSON.parse(keep); M = build();
       return c; }""")
     failing = [k for k in CHECKS if c.get(k)]
-    return [("RDU-SJC 1 A320, 2 A321", not failing,
-             "all ten checks pass" if not failing else "failing: " + ", ".join(f"{k} {c[k]}" for k in failing))]
+    out = [("RDU-SJC 1 A320, 2 A321", not failing,
+            "all ten checks pass" if not failing else "failing: " + ", ".join(f"{k} {c[k]}" for k in failing))]
+    # The most the box takes. Until 30 Dec 2026 an aircraft that found no free
+    # time on a packed route was kept with no flights, and the build threw.
+    r = pg.evaluate("""() => { const keep = JSON.stringify(state.routes), out = [];
+      for (const [a, b] of [['AUS', 'LAS'], ['DEN', 'OKC'], ['COS', 'LGA']]) {
+        state.routes = JSON.parse(keep); let hit = 0;
+        for (const r of state.routes) if (pairKey(r.o, r.d) === pairKey(a, b)) { r.mix = {A320: MAX_FREQ}; hit++; }
+        try { const m = build(), c = {...m.checks}; c.rangeBad = c.rangeBad.length;
+          if (!hit || Object.values(c).some(x => x) || !m.rots.every(x => x.legs)) out.push(`${a}-${b} ${JSON.stringify(c)}`); }
+        catch (e) { out.push(`${a}-${b} threw: ${e.message}`); }
+      }
+      state.routes = JSON.parse(keep); M = build(); return out; }""")
+    return out + [("30 a day on one route", not r, "three routes, all ten checks pass" if not r else "; ".join(r))]
 
 def check_explanations(pg):
     """The pages carry links to the longer explanations in Help. A link whose

@@ -156,7 +156,7 @@ async function openLink(){
   swapNetwork(() => { state = shared; }, "opening a shared airline");
   clearLink();
   toast(`Opened a shared airline: ${state.brand || "unnamed"}`
-    + (dropped ? `. ${dropped} value${dropped === 1 ? "" : "s"} in the link could not be used and ${dropped === 1 ? "was" : "were"} left out` : ""));
+    + (dropped ? `. ${dropped} value${dropped === 1 ? "" : "s"} in the link could not be used as sent, so ${dropped === 1 ? "it was" : "they were"} changed or left out` : ""));
   return true;
 }
 // a link pasted into the address of a page already open changes only the hash
