@@ -579,6 +579,93 @@ def check_delays(b, page_url):
     if errs: out.append(("page errors", False, str(errs[:2])))
     sp.close(); return out
 
+def check_storm(b, page_url):
+    """A storm at one airport, and the day it makes on the map and the Board.
+
+    Python flies the same storm from the page's schedule. The rest are rules any
+    storm has to keep: nothing uses the shut airport, no aircraft turns faster
+    than it can, no flight leaves early, and the airline itself never changes."""
+    out = []; sp = b.new_page(viewport={"width":1280,"height":1000}); sp.set_default_timeout(15000)
+    errs = []; sp.on("pageerror", lambda e: errs.append(str(e)))
+    ready = lambda: (sp.wait_for_function("()=>typeof demandSettled !== 'undefined' && demandSettled && econReady()"), sp.wait_for_timeout(300))
+    say = lambda name, good, note, bad: out.append((name, good, note if good else json.dumps(bad)[:600]))
+    try:
+        sp.goto(page_url); ready(); sp.evaluate("()=>{ startAirline('__example'); dismissHint(true); }"); ready()
+        kept = "()=>[M.flights.map(f => [f.id, f.depX, f.blkMin, f.gDep].join()).join('|'), JSON.stringify(headline()), JSON.stringify(state), localStorage.getItem(KEY)]"
+        was = sp.evaluate(kept); d = sp.evaluate(DELAYS)
+        ends = sp.evaluate("()=>{ const R = relOf(M).run; return R.lines.map(l => R.F.slice(l.at, l.at + l.n).map(f => [f.o, f.d])); }")
+        known = reliability.lateness(d["lines"], d["own"]["mu"], d["own"]["s"]); worst, waits, wrong = 0.0, 0, []
+        for at, start, hrs in (("PIT", 16, 3), ("MCO", 6, 2), ("ORD", 15, 6), (None, 0, 0)):
+            w = sp.evaluate("""([at, from, hrs])=>{ const R = relOf(M), W = flyStorm(R.run, relMidDay(R), at ? {at, from, hrs} : null);
+                return {day: relMidDay(R), shut: W.shut, open: W.open, dep: [...W.dep], arr: [...W.arr], late: [...W.late], hold: [...W.hold], n: W.n,
+                    was: [...R.run.late.slice(W.base, W.base + W.n*STORM_DAYS)], at: R.run.lines.map(l => l.at)}; }""", [at, start, hrs])
+            mine = reliability.storm(d["lines"], ends, known, w["day"], at, w["shut"], w["open"])
+            moves = ([], [])
+            for (l, step), (dep, arr, late, wait) in mine.items():
+                k = len(d["lines"][l]); day, i = divmod(step, k); q = day*w["n"] + w["at"][l] + i
+                worst = max(worst, *(abs(x - y) for x, y in ((dep, w["dep"][q]), (arr, w["arr"][q]), (late, w["late"][q]), (wait, w["hold"][q]))))
+                o, e = ends[l][i]; plan = (day - 1)*1440 + d["lines"][l][i][0]; waits += w["hold"][q] > 0
+                for side, end, t in ((0, o, w["dep"][q]), (1, e, w["arr"][q])):
+                    if end == at and w["shut"] < t < w["open"] - 1e-6: wrong.append(["used it while shut", at, l, step])
+                    if end == at and w["hold"][q] > 1e-6: moves[side].append(t)
+                if w["dep"][q] < plan - 1e-6 or w["late"][q] < w["was"][q] - 1e-6: wrong.append(["early", at, l, step])
+                if not at and abs(w["late"][q] - w["was"][q]) > 1e-6: wrong.append(["changed with no storm", l, step])
+                if step:
+                    p = q - 1 if i else (day - 1)*w["n"] + w["at"][l] + k - 1
+                    if w["dep"][q] - w["arr"][p] < d["lines"][l][i-1][2] - 1e-6: wrong.append(["turned too fast", at, l, step])
+            for m in moves:                                # five minutes is the slowest a queue may drain
+                m.sort(); gaps = [y - x for x, y in zip(m, m[1:])]
+                if gaps and (min(gaps) < .5 or max(gaps) > 5.001): wrong.append(["queue", at, min(gaps), max(gaps)])
+        say("storm, flown twice", worst < 1e-6 and not wrong and waits > 60, f"three storms the same in JS and in Python, {waits} flights waited and none broke a rule", [worst, waits, wrong[:5]])
+
+        sp.evaluate("()=>goTab('delays')"); sp.select_option("#stAt", "PIT"); sp.click("[data-storm='on']"); sp.wait_for_function("()=>/on top of/.test($('#stormOut').textContent)")
+        r = sp.evaluate("""()=>{ const W = dayOf(M, STORM), s = W.sum, t = $('#stormOut').innerText, R = relOf(M).run, F = W.F, n = W.n; let late = 0, own = 0;
+            for(let q = 0; q < W.late.length; q++) if(W.late[q] - R.late[W.base + q] >= 15 - 1e-6){ late++; if(W.hold[q]*2 >= W.late[q] - R.late[W.base + q]) own++; }
+            return {st: STORM, late: [late, s.late], own: [own, s.waited], rows: s.hours.reduce((a, h) => a + (h ? h[0] + h[1] : 0), 0), shown: t.includes(fmt(late)) && t.includes(fmt(late - own)) && !/NaN|undefined/.test(t), miss: W.miss, focus: document.activeElement.dataset.storm}; }""")
+        good = r["late"][0] == r["late"][1] == r["rows"] > 60 and r["own"][0] == r["own"][1] and r["shown"] and r["miss"] > 0 and r["focus"] == "map"
+        say("storm panel", good, f"PIT for three hours: {r['late'][0]} flights made late, {r['own'][0]} waited, {r['miss']} more missed connections", r)
+
+        sp.click("[data-storm='map']"); sp.wait_for_timeout(200)
+        r = sp.evaluate("""()=>{ LIVE.speed = 0; const W = dayOf(M, STORM), bad = [], seen = {late: 0, hour: 0, wait: 0};
+            const box = $('#stormStrip').getBoundingClientRect(), start = box.top >= 0 && box.bottom < innerHeight && tab === 'map' && $('#liveLate').checked && !$('#stormStrip').hidden && Math.abs(mod(loc('PIT', LIVE.clock) - 900, 1440)) < 60;
+            for(let l = 200; l < 1600; l += 95){ LIVE.clock = mod(utc('PIT', l), 1440); LIVE.sel = null; drawPlanes(); const T = utc('PIT', l), up = new Map(); let wait = 0;
+              for(let q = 0; q < W.dep.length; q++){ if(W.dep[q] <= T && T < W.arr[q]) up.set(String(W.F[q % W.n].fn), W.late[q]); if(W.hold[q] > 0 && W.dep[q] - W.hold[q] <= T && T < W.dep[q]) wait++; }
+              const drawn = [...document.querySelectorAll('#planes .plane')];
+              if(drawn.length !== up.size || drawn.some(p => !up.has(p.dataset.fn) || p.classList.contains('late') !== Math.round(up.get(p.dataset.fn)) >= 15 || p.classList.contains('hour') !== Math.round(up.get(p.dataset.fn)) >= 60)) bad.push([l, drawn.length, up.size]);
+              const shut = l >= 960 && l < 1140; if(!!document.querySelector('.st-cloud') !== shut || !!document.querySelector('.st-ring') !== (l >= 1140 && wait > 0)) bad.push(['mark', l, wait]);
+              const told = ($('#ssNow').textContent.match(/\\d+(?= (already )?waiting)/g) || []).reduce((a, x) => a + +x, 0); if(told !== wait) bad.push(['strip', l, told, wait]);
+              seen.late += document.querySelectorAll('#planes .late').length; seen.hour += document.querySelectorAll('#planes .hour').length; seen.wait = Math.max(seen.wait, wait); }
+            // A flight that waited says so on its card, with its real times.
+            const i = [...Array(W.n).keys()].filter(i => W.hold[W.n + i] > 45 && W.arr[W.n + i] < dayStart(W) + 1430).sort((a, b) => W.hold[W.n + b] - W.hold[W.n + a])[0], q = W.n + i, f = W.F[i];
+            LIVE.clock = mod((W.dep[q] + W.arr[q])/2, 1440); LIVE.sel = f.fn; drawMapSide(); drawPlanes(); const t = $('#mapside').innerText;
+            const card = t.includes('waiting for the storm at PIT') && t.includes(hhmm(loc(f.o, W.dep[q]))) && t.includes(hhmm(loc(f.d, W.arr[q]))) && /to run/.test(t); if(!card) bad.push(['card', f.fn, t.slice(0, 200)]);
+            LIVE.sel = null; $('#liveLate').checked = false; $('#liveLate').onchange();
+            const plan = airborne(LIVE.clock).every(a => a.late === undefined && mod(LIVE.clock - a.f.depU, 1440) < a.f.blkMin) && !document.querySelector('#planes .late, .storm') && $('#stormStrip').hidden;
+            return {start, bad, seen, plan}; }""")
+        good = r["start"] and not r["bad"] and r["plan"] and r["seen"]["hour"] > 20 and r["seen"]["late"] > r["seen"]["hour"]
+        say("storm on the map", good, "aircraft, colours, cloud, queue and card match the simulation at 15 times of day; unticked, it is the timetable", r)
+
+        r = sp.evaluate("""()=>{ $('#bIrr').checked = true; boardAp = 'PIT'; goTab('board'); const W = dayOf(M, STORM), t = $('#fidsDep').textContent + $('#fidsArr').textContent, bad = []; let held = 0;
+            W.F.forEach((f, i) => { const x = delayOf(f, f.o === 'PIT'), q = W.n + i, v = Math.round(f.o === 'PIT' ? W.left(q) : W.late[q]); if(x.late !== (v < 5 ? 0 : v)) bad.push(f.fn); if(/storm at PIT/.test(x.why)){ held++; if(!(W.hold[q] > 0)) bad.push(f.fn); } });
+            const on = /storm at PIT/i.test(t) && /storm at PIT/.test($('#bIrrSay').textContent); $('#bIrr').checked = false; drawBoard(); return {bad: bad.slice(0, 4), held, on}; }""")
+        say("storm on the Board", r["on"] and not r["bad"] and r["held"] > 20, f"{r['held']} flights say the storm held them, and the storm did", r)
+        now = sp.evaluate(kept)
+        say("a storm only reads", now == was, "the schedule, the metrics and the saved airline are untouched", [x == y for x, y in zip(now, was)])
+        # Dropping the airport drops the storm; so does a reload.
+        r = sp.evaluate("""()=>{ $('#liveLate').checked = true; goTab('map'); const on = !$('#stormStrip').hidden; STORM = {at: 'ORD', from: 15, hrs: 6}; paintMapDay(); state.routes = state.routes.filter(r => r.o !== 'ORD' && r.d !== 'ORD'); commitNow('no ORD');
+            const gone = stormNow() === null && $('#stormStrip').hidden; doUndo(); return {on, gone}; }"""); ready()
+        sp.evaluate("()=>{ STORM = {at: 'PIT', from: 16, hrs: 3}; save(); }"); sp.reload(); ready(); r["reload"] = sp.evaluate("()=>STORM === null && stormNow() === null")
+        say("a storm goes", all(r.values()), "with its airport, and on a reload", r)
+        said = sp.evaluate("""()=>{ const out = [], look = n => { goTab('delays'); const o = $('#stAt'); if(!M.flights.length){ if(stormNow()) out.push(n); goTab('map'); $('#liveLate').checked = true; paintMapDay(); return; }
+              for(const at of [o.options[0].value, o.options[o.options.length - 1].value]) for(const from of [5, 21]){ STORM = {at, from, hrs: 6}; stormChanged(); const t = $('#stormOut').textContent; if(t.length < 40 || /NaN|undefined|Infinity/.test(t)) out.push([n, at, from, t.slice(0, 120)].join(' '));
+                goTab('map'); $('#liveLate').checked = true; for(const c of [0, 400, 900, 1300]){ LIVE.clock = c; drawMap(); drawPlanes(); if(/NaN|undefined/.test($('#planes').innerHTML + $('#stormStrip').textContent)) out.push([n, at, 'map'].join(' ')); } goTab('delays'); } };
+            for(const s of STARTERS){ startAirline(s.id); look(s.id); } state.routes = state.routes.slice(0, 1); commitNow('one route'); look('one route'); state.routes = []; commitNow('no routes'); look('no routes'); return out; }""")
+        say("storms, small airlines", not said, "both starters, one route and none at all", said)
+    except Exception as e:
+        out.append(("storm", False, "threw: " + str(e).splitlines()[0][:300]))
+    if errs: out.append(("page errors", False, str(errs[:2])))
+    sp.close(); return out
+
 def check_links(b, page_url):
     """Opening a link must not cost anybody their airline, and a score to beat
     must not give the answer away.
@@ -769,6 +856,7 @@ def main():
         shared_report = check_untrusted(b, pg, page_url)
         links_report = check_links(b, page_url)
         delays_report = check_delays(b, page_url)
+        storm_report = check_storm(b, page_url)
         drawings_report = check_drawings(b, page_url) + check_flight(b, page_url) + check_cabin(p, page_url)
         b.close()
     srv.shutdown()
@@ -808,6 +896,11 @@ def main():
 
     print("\ndelays (read off the schedule, and flown again in Python):")
     for name, good, note in delays_report:
+        ok &= good
+        print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
+
+    print("\na storm (flown again in Python, then read off the page):")
+    for name, good, note in storm_report:
         ok &= good
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
 

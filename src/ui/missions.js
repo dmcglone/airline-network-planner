@@ -358,10 +358,11 @@ let PLAY = null;            // {mi, at, base, done, prev: the map as it was}
 function playMissionDay(){
   const mi = activeMission(); if(!mi) return;
   const at = (mi.objectives.find(o => o.at) || {}).at || "";
-  if(!PLAY) PLAY = {prev: {st: $("#mStation").value, speed: LIVE.speed, clock: LIVE.clock, on: LIVE.on}};
+  if(!PLAY) PLAY = {prev: {st: $("#mStation").value, speed: LIVE.speed, clock: LIVE.clock, on: LIVE.on, late: $("#liveLate").checked}};
   Object.assign(PLAY, {mi, at, base: at || STA[0], done: false});
   hideReadout();
   $("#mStation").value = at; LIVE.on = true; $("#liveOn").checked = true;
+  $("#liveLate").checked = false; paintMapDay();          // the mission's day is the one you planned
   LIVE.sel = null; mapSel = null; VIEW = null;
   LIVE.clock = mod(utc(PLAY.base, 180), 1440); LIVE.speed = PLAY_SPEED; LIVE.left = 1440;
   LIVE.onEnd = () => { PLAY.done = true; drawPlayStrip(); };
@@ -377,7 +378,7 @@ function stopMissionDay(){
   if(!PLAY) return;
   const p = PLAY.prev; PLAY = null;
   Object.assign(LIVE, {left: null, onEnd: null, onTick: null, speed: p.speed, clock: p.clock, on: p.on});
-  $("#liveOn").checked = p.on; $("#mStation").value = p.st;
+  $("#liveOn").checked = p.on; $("#mStation").value = p.st; $("#liveLate").checked = p.late; paintMapDay();
   $("#liveSpeed").disabled = $("#liveNow").disabled = false;
   liveStart();
   drawPlayStrip();

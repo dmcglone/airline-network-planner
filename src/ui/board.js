@@ -3,7 +3,7 @@ let boardAp="PHL", boardTick=null;
 function nowAt(ap){ const d=new Date();
   return mod(d.getUTCHours()*60+d.getUTCMinutes()+off(ap),1440); }
 const NO_DELAY = {late: 0, why: ""};
-const delayOf = f => $("#bIrr").checked ? dayDelay(f) : NO_DELAY;   // opt-in
+const delayOf = (f, leaving) => $("#bIrr").checked ? dayDelay(f, leaving) : NO_DELAY;   // opt-in
 function statusDep(t,now,del){
   const d=mod(t+del-now,1440);
   if(del>=15 && d>2) return ["late","Delayed "+hhmm(t+del)];
@@ -28,7 +28,8 @@ function boardRows(list,now,when,key){
   return rows;
 }
 function drawBoard(){
-  const ap=boardAp;
+  const ap=boardAp, st=stormNow();
+  $("#bIrrSay").textContent = st ? `Show the day of the storm at ${st.at}` : "Show an ordinary day's delays";
   if(!M.apStats[ap]){ $("#apsum").innerHTML=`<div class="note">${esc(BRAND.possessive)} does not serve <b>${esc(ap)}</b> in the current network. Pick another airport, or add a route to it on the Network tab.</div>`;
     $("#fidsDep").innerHTML=""; $("#fidsArr").innerHTML=""; return; }
   const when=$("#bWhen").value, now=nowAt(ap);
@@ -47,7 +48,7 @@ function drawBoard(){
     const head=`<div class="fhead"><h3>${title}</h3><span class="clk">${ap} · ${hhmm(now)}</span></div>`;
     if(!rows.length) return `<div class="fids-inner">${head}<div class="empty">No movements.</div></div>`;
     const body=rows.map(f=>{
-      const t=isDep?f.dep:f.arr, {late:del, why}=delayOf(f);
+      const t=isDep?f.dep:f.arr, {late:del, why}=delayOf(f, isDep);
       const [cls,txt]=isDep?statusDep(t,now,del):statusArr(t,now,del);
       const other=isDep?f.d:f.o, oa=AP[other];
       return `<tr><td class="t">${hhmm(t)}${del?`<div class="sub" style="color:#FF7A6B">${hhmm(t+del)}</div>`:""}</td>`

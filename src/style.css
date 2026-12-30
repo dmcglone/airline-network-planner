@@ -858,3 +858,25 @@ td.code .fin{ margin-right:5px }
 @media (max-width:640px){ .dl-kpis{grid-template-columns:1fr 1fr} .dl-kpis .kpi{padding:4px 6px;margin:0;border:0}
   .dl-buf :is(th,td):is(:nth-child(4),:nth-child(5)){display:none} .dl-buf :is(th,td){padding-left:7px;padding-right:7px} .dl-buf th{white-space:normal} .dl-buf td:nth-child(3) .chip{display:block;width:max-content;margin:2px 0 0 auto}
   .dt-row{grid-template-columns:92px minmax(0,1fr) 40px} .dt-row .tl-lab{font-size:10.5px} .dt-fl{font-size:0} .dh{height:150px} }
+/* the storm: its controls, the hours it reached, and the simulated day on the map */
+.st-ctl label{font-size:12.5px;color:var(--ink-2);display:flex;gap:6px;align-items:center} .st-ctl select{max-width:210px} #stBtns{display:flex;gap:6px;flex-wrap:wrap}
+#stormOut:not(:empty){border-top:1px solid var(--line-2)}
+.sh{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px 14px;margin:16px 0 4px;align-items:end}
+.sh-cap{grid-column:1/-1;font-size:12px;color:var(--ink-3)}
+.sh-lab{font-size:12.5px;color:var(--ink-2);line-height:1.35} .sh-lab b{font-family:var(--disp);font-size:19px;color:var(--ink);margin-right:3px}
+.sh-row{display:flex;gap:2px;height:74px;border-bottom:1px solid var(--line)}
+.sh-col{position:relative;flex:1 1 0;min-width:0} .sh-col.shut{background:var(--steel-soft)}
+.sh-col i{position:absolute;left:0;right:0;bottom:0;background:var(--accent);border-radius:3px 3px 0 0} .sh-col:hover i{filter:brightness(1.1)}
+.sh-col b{position:absolute;left:50%;transform:translate(-50%,-2px);font-size:11.5px;font-variant-numeric:tabular-nums}
+.sh-axis{display:flex;gap:2px;margin-top:-6px} .sh-axis span{flex:1 1 0;min-width:0;text-align:center;font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+.st-say{margin:12px 0 0}
+#planes.days .plane{fill:color-mix(in srgb,var(--ink-2) 45%,var(--ink-3))} #planes.days .plane.late{fill:var(--bad)} #planes.days .plane.hour circle{stroke:var(--bad)}
+#planes.days .plane.on{stroke:var(--ink)} #planes.days .plane.on circle{stroke:var(--ink)}
+.mapwrap svg.legplane circle{fill:none;stroke:none} .mapwrap svg.legplane.ot{fill:color-mix(in srgb,var(--ink-2) 45%,var(--ink-3))} .mapwrap svg.legplane.late{fill:var(--bad)}
+.mapwrap svg.legplane.hour circle{stroke:var(--bad);stroke-width:.09} #legPlanes .lg-p{display:block;margin-top:3px} #legPlanes .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.storm{pointer-events:none} .st-cloud{fill:var(--steel);opacity:.5} .st-cloud circle{stroke:none}
+.st-bolt{fill:var(--surface);stroke:var(--ink);stroke-width:1.4px;stroke-linejoin:round} .st-ring{fill:none;stroke:var(--steel);stroke-width:2px;stroke-dasharray:5 4}
+.storm text{font-family:var(--mono);font-size:11.5px;font-weight:600;fill:var(--ink);stroke:var(--surface);stroke-width:3.5px;paint-order:stroke;text-anchor:middle}
+.fl-why{margin:8px 0 0;font-size:12.5px;color:var(--ink-2)} .fl-why b{color:var(--bad)} .fl-l{color:var(--bad);font-family:var(--mono);margin-right:7px} #liveStat b.bad{color:var(--bad)}
+.fl-od .dim{font-size:11.5px}
+@media (max-width:640px){ .sh{grid-template-columns:minmax(0,1fr);gap:4px} .sh-row{height:62px} .sh-lab{margin-top:8px} .sh-lab b{font-size:16px} .sh>div:empty{display:none} .sh-axis{margin-top:0} }

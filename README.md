@@ -52,7 +52,7 @@ src/
   redeye.js         red-eye viability per market
   engine.js         the schedule builder: legs -> turns -> rotations
   validate.js       the ten checks, re-derived independently of the engine
-  reliability.js    delays: 200 simulated days of the finished schedule
+  reliability.js    delays: 200 simulated days of the finished schedule, and a storm on one of them
   suggest.js        fix / fill / grow
   seatmap.js        cabin rules: seats, exits, monuments, seat designs
   cabin3d.js        the cabin in 3D (WebGL2, no library): shapes, light, camera

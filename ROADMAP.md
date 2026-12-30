@@ -60,9 +60,24 @@ buffer reaches 75.5% to 78%. That the example is below the US average and has
 far more knock-on delay held in every one. The exact gain from a buffer did not,
 so do not quote it as a finding.
 
-**Left out.** Storms (item 14), cancellations, spare aircraft stepping in, turns
+**The storm, and the day on the map**, December 2026. The Storm panel shuts one
+airport for one to six hours on the middle day of the 200 (`flyStorm`, mirrored
+by `storm()` in `reliability.py`). Departures wait, flights bound for it wait at
+their origin, and both queues drain no faster than the airport's own busiest
+hour. The map flies that day when Delays is ticked, with late aircraft red, a
+ring on those an hour late, the storm over its airport and the reason for a delay
+on the flight card. The Board shows the same day. It is a what-if held in the
+page, so nothing about it is saved, shared or undone.
+
+What it says about the example network: three hours shut at PIT from 16:00 holds
+47 flights and makes 122 late, 75 of them through an aircraft the storm had
+delayed. All but two of the 122 touch PIT. Aircraft work out and back from their
+base, so a storm stays with the aircraft that serve it. Multi-stop routes would
+spread it.
+
+**Left out.** Cancellations and diversions, spare aircraft stepping in, turns
 hurried when late, flights held for connections, a buffer per base or per type,
-and delays on the live map. Being on time earns nothing in the revenue model, so
+storms that move or shut more than one airport, and what a storm costs. Being on time earns nothing in the revenue model, so
 the Economics tab shows what a buffer costs and never what it is worth.
 
 ## 2. Per-market competition
@@ -525,7 +540,7 @@ medium adds a setting or a check, large changes the engine or needs new data.
 | | What they have | What to build here, and why it is better | Size |
 |---|---|---|---|
 | 1 | Delays on the departures boards (airline.game) | **Built**, item 1: where the delay started, and what removing it costs | done |
-| 2 | Nothing seen in either | **Storm at one airport.** Pick an airport and hours, hold its flights, and watch the delay spread down the aircraft: flights hit, passengers who miss, when the network is back to normal. Runs on item 1's simulation | small |
+| 2 | Nothing seen in either | **Built**, item 1: a storm at one airport, on the Delays tab, the map and the Board | done |
 | 3 | An eight-week scorecard per route (airline.game) | **Route card.** One place for a route's load, fares, result, connections, punctuality and the one tested change that helps it most. The figures exist; they sit in four tabs | small |
 | 4 | Community livery templates, paid extras (airline-simulator) | **A livery per aircraft type, and a link that carries only the design.** Free, no server | small |
 | 5 | Achievements (airline-simulator) | **Logbook of planning firsts** (item 13), kept in the browser | small |

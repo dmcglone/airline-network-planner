@@ -47,6 +47,8 @@ const GLOSSARY = [
               + "aircraft. A planning minimum, not a target."],
   ["Turn buffer", "Minutes planned on top of the turn time so a late aircraft can catch up. More "
                 + "of it means fewer late flights and more aircraft. Set on the Delays tab."],
+  ["Ground stop", "Holding aircraft at the airport they would leave from, because the one they are going "
+                + "to is shut. It keeps the wait on the ground instead of in the air."],
   ["Knock-on delay", "Lateness a flight is handed by the aircraft's flight before, rather than "
                    + "anything that went wrong with the flight itself."],
   ["Block time", "Gate to gate, including taxi. Not the time in the air. What crews are paid "

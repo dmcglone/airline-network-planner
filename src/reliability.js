@@ -16,6 +16,8 @@
    flights land a little early. At 10, half of them land six minutes early or
    more. The example network is 74% on time at 10, 68% at 0 and 75% at 15.
 
+   flyStorm() flies one of those days again with an airport shut for some hours.
+
    Mirrors reliability.py. verify.py flies the same schedule through both. */
 
 const REL_DAYS = 200;
@@ -88,8 +90,10 @@ function relSummary(run){
 
 /* Connecting passengers who find the doors closed, on an average day. A
    connection onto tomorrow's flight meets tomorrow's delay. */
-function relMissed(run, itins){
-  const {F, late, n} = run, at = new Map(F.map((f, i) => [f.id, i]));
+function relMissed(run, itins, days = REL_DAYS){
+  // A delay of a flight's own is spent at the gate, so it leaves as late as the
+  // later of what it was handed and how late it lands.
+  const {F, late, got, n} = run, left = run.left || (q => Math.max(got[q], late[q])), at = new Map(F.map((f, i) => [f.id, i]));
   let conn = 0, missed = 0;
   for(const opts of itins.values()) for(const it of opts){
     if(!it.stops || !(it.flown > 0)) continue;
@@ -99,13 +103,13 @@ function relMissed(run, itins){
       hops.push([at.get(a.id), at.get(b.id), w + over*1440, over]);
     }
     let bad = 0;
-    for(let d = 0; d < REL_DAYS; d++){
+    for(let d = 0; d < days; d++){
       for(const [a, b, w, over] of hops){
         const e = (d + over) % REL_DAYS;
-        if(w + Math.max(0, late[e*n + b]) - late[d*n + a] < REL_DOORS){ bad++; break; }
+        if(w + left(e*n + b) - late[d*n + a] < REL_DOORS){ bad++; break; }
       }
     }
-    conn += it.flown; missed += it.flown*bad/REL_DAYS;
+    conn += it.flown; missed += it.flown*bad/days;
   }
   return {conn, missed};
 }
@@ -116,8 +120,110 @@ function relOf(m){
   return m.__rel;
 }
 
-/* The middle day of the 200, for showing one day rather than an average. */
+/* The middle day of the 200, for showing one day rather than an average. It has
+   a day before it and enough after it for a storm to clear. */
 function relMidDay(R){
-  if(R.mid == null) R.mid = [...R.day.keys()].sort((a, b) => R.day[a] - R.day[b] || a - b)[REL_DAYS >> 1];
+  if(R.mid == null){
+    const D = [...R.day.keys()].slice(1, REL_DAYS - STORM_DAYS + 2).sort((a, b) => R.day[a] - R.day[b] || a - b);
+    R.mid = D[D.length >> 1];
+  }
   return R.mid;
+}
+
+/* ---------- a storm ----------
+   The middle day again, clock times and all, with one airport shut for a few
+   hours. Nothing leaves it, and flights bound for it wait where they are, since
+   a storm is forecast and a ground stop holds aircraft at their origin. Each
+   flight keeps the luck it had, so every difference is the storm's.
+
+   JUDGEMENT: what happens when it reopens. Flights go in the order they were
+   ready, no faster each way than the airport's busiest hour in this schedule,
+   and never slower than STORM_RATE an hour, until the queue has gone. Nothing is
+   cancelled or diverted, so a long storm here looks worse than an airline would
+   let it get. */
+const STORM_DAYS = 4;          // the day before, the day itself, and two for it to clear
+const STORM_RATE = 12;
+
+/* The most flights in any sixty minutes of the day, wrapping past midnight. */
+function busiestHour(times){
+  const T = times.map(t => mod(t, 1440)).sort((a, b) => a - b), n = T.length;
+  let best = 0;
+  for(let i = 0, j = 0; i < n; i++){
+    while(j < i + n && T[j % n] + (j >= n ? 1440 : 0) < T[i] + 60) j++;
+    best = Math.max(best, j - i);
+  }
+  return best;
+}
+
+/* `storm` is {at, from, hrs}: an airport, an hour of its local day, and how long;
+   null flies the day as it was. Times are minutes UTC, counted from the day the
+   storm is on, and flight i of day k is at k*n + i, with the storm on day 1.
+   Aircraft only meet in the queue at the shut airport, so flights are taken in
+   the order they would use it. */
+function flyStorm(run, day, storm){
+  const {F, slack, lines, late: was, got: gave, n} = run, N = n*STORM_DAYS, base = (day - 1)*n;
+  const dep = new Float64Array(N), arr = new Float64Array(N), late = new Float64Array(N), got = new Float64Array(N), hold = new Float64Array(N);
+  const at = storm ? storm.at : null, shut = storm ? storm.from*60 - off(at) : 0, open = storm ? shut + storm.hrs*60 : 0;
+  const queue = ts => ({free: open, gap: 60/Math.max(STORM_RATE, busiestHour(ts)), gone: false});
+  const out = queue(F.filter(f => f.o === at).map(f => f.depX)), inn = queue(F.filter(f => f.d === at).map(f => f.depX + f.blkMin));
+  const slot = (q, t) => { if(t < shut || q.gone) return t;
+    if(t >= q.free){ q.gone = true; return t; }
+    const s = q.free; q.free += q.gap; return s; };
+  const heap = [], before = (a, b) => a.key - b.key || a.l - b.l;
+  const push = x => { let i = heap.push(x) - 1;
+    for(let p; i && before(heap[i], heap[p = (i - 1) >> 1]) < 0; i = p) [heap[i], heap[p]] = [heap[p], heap[i]]; };
+  const pop = () => { const top = heap[0], x = heap.pop();
+    if(heap.length){ heap[0] = x;
+      for(let i = 0;;){ let c = 2*i + 1; if(c >= heap.length) break;
+        if(c + 1 < heap.length && before(heap[c+1], heap[c]) < 0) c++;
+        if(before(heap[c], heap[i]) >= 0) break;
+        [heap[i], heap[c]] = [heap[c], heap[i]]; i = c; } }
+    return top; };
+  const next = (l, step, behind) => { const {at: a, n: k} = lines[l]; if(step >= k*STORM_DAYS) return;
+    const d = Math.floor(step/k), i = a + step % k, q = d*n + i, own = was[base + q] - gave[base + q];
+    const handed = step ? Math.max(0, behind - slack[i]) : gave[base + q];
+    const ready = (d - 1)*1440 + F[i].depX + handed + Math.max(0, own), fly = F[i].blkMin + Math.min(0, own);
+    push({key: ready + (F[i].d === at ? fly : 0), l, step, i, q, own, handed, ready, fly}); };
+  for(let l = 0; l < lines.length; l++) next(l, 0, 0);
+  while(heap.length){
+    const x = pop(), f = F[x.i];
+    const go = !storm ? x.ready : f.o === at ? slot(out, x.ready) : f.d === at ? slot(inn, x.ready + x.fly) - x.fly : x.ready;
+    const wait = Math.max(0, go - x.ready);
+    dep[x.q] = x.ready + wait; arr[x.q] = dep[x.q] + x.fly; got[x.q] = x.handed; hold[x.q] = wait; late[x.q] = x.handed + x.own + wait;
+    next(x.l, x.step + 1, late[x.q]);
+  }
+  return {F, n, base, storm, shut, open, dep, arr, late, got, hold,
+          left: q => dep[q] - ((Math.floor(q/n) - 1)*1440 + F[q % n].depX)};
+}
+
+/* What the storm did, against the same day without it. A flight counts as made
+   late when it lands 15 minutes or more after it otherwise would have. It waited
+   for the storm if that is at least half the reason; the rest were caught by an
+   aircraft that had. `next` counts those planned for after 03:00 the next day. */
+function stormSummary(run, W){
+  const {F, n, base, late, hold, arr} = W, at = W.storm.at, hits = [], hours = [], places = new Set();
+  let held = 0, longest = 0, waited = 0, away = 0, next = 0, last = null;
+  for(let q = 0; q < late.length; q++){
+    if(hold[q] >= 1){ held++; longest = Math.max(longest, hold[q]); }
+    const extra = late[q] - run.late[base + q]; if(extra < REL_LATE - 1e-6) continue;
+    const f = F[q % n], mine = hold[q] >= extra/2;
+    hits.push(q); places.add(f.o).add(f.d); if(last === null || arr[q] > last) last = arr[q];
+    if(mine) waited++;
+    if(f.o !== at && f.d !== at) away++;
+    const h = Math.max(0, Math.floor(((Math.floor(q/n) - 1)*1440 + f.depX + off(at))/60));   // the hour it should have left, on that airport's clock
+    (hours[h] || (hours[h] = [0, 0]))[mine ? 0 : 1]++;
+    if(h >= 27) next++;
+  }
+  places.delete(at);
+  return {held, longest, late: hits.length, waited, away, hours, places: places.size, next, last};
+}
+
+/* The day the map and the Board show, with or without a storm. The plain one is
+   kept with the schedule, and so is the last storm flown. */
+function dayOf(m, storm){
+  const R = relOf(m), key = storm ? `${storm.at}|${storm.from}|${storm.hrs}` : "";
+  const C = m.__day || (m.__day = {});
+  const slot = storm ? "storm" : "plain";
+  if(!C[slot] || C[slot].key !== key) C[slot] = Object.assign({key}, flyStorm(R.run, relMidDay(R), storm));
+  return C[slot];
 }

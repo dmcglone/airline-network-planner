@@ -52,8 +52,8 @@ function delayHours(R){
       + `<div class="dh-plot">${h ? `<i style="height:${(h.p*100).toFixed(1)}%"></i>${h === best || h === worst ? `<b${h === worst ? ` class="in"` : ""} style="bottom:${(h.p*100).toFixed(1)}%">${pct(h.p)}</b>` : ""}` : ""}</div>`
       + `<span>${(i - a) % 2 ? "" : hh(i)}</span></div>`; }
   return `<div class="dh" aria-hidden="true"><div class="dh-us" style="--at:${(REL_US.onTime*100).toFixed(1)}"><span>US airlines ${pct(REL_US.onTime)}</span></div>${bars}</div>`
-    + `<table class="sronly"><caption>Flights on time by departure hour</caption><tbody>`
-    + H.map(h => `<tr><th>${hh(h.i)}:00</th><td>${pct(h.p)}</td></tr>`).join("") + `</tbody></table>`;
+    + `<div class="sronly"><table><caption>Flights on time by departure hour</caption><tbody>`
+    + H.map(h => `<tr><th>${hh(h.i)}:00</th><td>${pct(h.p)}</td></tr>`).join("") + `</tbody></table></div>`;
 }
 
 function bufferRowHTML(k){
@@ -124,6 +124,7 @@ function drawDelays(){
   host.innerHTML = `<div class="panel"><h2>Delays <span class="sub">Your schedule flown for ${REL_DAYS} ordinary days. <button type="button" class="gterm explain" data-explain="delays">How this is worked out</button></span></h2>`
     + `<div class="pad"><div class="kpis dl-kpis">${delayKpis(R)}</div></div></div>`
     + `<div class="panel"><h2>Through the day <span class="sub">Flights on time, by the local hour they leave</span></h2><div class="pad">${delayHours(R)}</div></div>`
+    + stormPanel()
     + `<div class="panel"><h2>Turn buffer <span class="sub">Extra minutes on the ground between flights, on every aircraft</span></h2>`
     + `<div class="pad"><p class="note" id="bufSays">Rebuilding the schedule with each…</p></div>`
     + `<div class="scroll"><table class="dl-buf"><thead><tr><th>Buffer</th><th class="r">On time</th><th class="r">Aircraft</th><th class="r">Gates</th><th class="r">Ownership /day</th><th class="r">Result /day</th><th></th></tr></thead>`
@@ -131,11 +132,20 @@ function drawDelays(){
     + `<div class="panel"><h2>Aircraft that run late <span class="sub">The eight least punctual days of flying, in each base's local time</span></h2>`
     + `<div class="pad"><div class="tl-legend"><span><i class="tl-sw dt-key"></i>Flight, with its chance of being on time</span>`
     + `<span><i class="tl-sw dt-keyt"></i>Turn with under ${REL_TIGHT} minutes to spare</span></div>${delayTails(R)}</div></div>`;
+  wireStorm();
   fillBuffers(steps);
 }
 
 function delaysEvent(b){
   if(!b || !b.dataset) return false;
+  if(b.dataset.storm){
+    const w = b.dataset.storm;
+    if(w === "on") STORM = Object.assign({}, stormPick);
+    if(w === "off") STORM = null;
+    if(w === "map" || w === "again") playStorm();
+    else if(w === "pick"){ goTab("delays"); const p = $("#stormPanel"); if(p) p.scrollIntoView({block: "center"}); }
+    else { stormChanged(); const n = $("#stBtns button"); if(n && tab === "delays") n.focus(); }
+    return true; }
   if(b.dataset.buffer !== undefined){
     const k = +b.dataset.buffer;
     guard(() => { if(k) state.buffer = k; else delete state.buffer; commitNow("turn buffer"); });
@@ -145,12 +155,103 @@ function delaysEvent(b){
   return false;
 }
 
-/* ----- the Board's simulated day: the middle one of the 200 ----- */
-function dayDelay(f){
-  const R = relOf(M), n = R.run.n;
-  if(!R.at) R.at = new Map(R.run.F.map((f, i) => [f.id, i]));
-  const i = R.at.get(f.id), j = relMidDay(R)*n + i, late = Math.round(R.run.late[j]);
+/* ----- a storm -----
+   A what-if: it shuts one airport for a few hours on the middle day, and the
+   map and the Board show that day too. It is never part of the airline, so it is
+   not saved, shared or undone, and a reload clears it. */
+let STORM = null;                       // {at, from, hrs}
+let stormPick = null;                   // the choice in the panel before it is sent
+const STORM_FROM = [5, 21], STORM_HRS = [1, 2, 3, 4, 5, 6];
+/* The storm, unless the airline has stopped flying to where it was. */
+function stormNow(){ if(STORM && !(M.apStats[STORM.at] && M.apStats[STORM.at].dep)) STORM = null; return STORM; }
+const movements = c => M.apStats[c].dep + M.apStats[c].arr;
+const clockIn = (ap, t) => { const l = loc(ap, t); return hhmm(l) + (l >= 2880 ? " two days on" : l >= 1440 + 180 ? " the next day" : ""); };
+
+function stormChoice(){
+  const served = Object.keys(M.apStats).filter(c => AP[c] && M.apStats[c].dep).sort((a, b) => movements(b) - movements(a) || (a < b ? -1 : 1));
+  if(!stormPick || !served.includes(stormPick.at)) stormPick = Object.assign({from: 16, hrs: 3}, stormPick, {at: served[0]});
+  return served;
+}
+function stormPanel(){
+  const served = stormChoice(), p = stormNow() || stormPick, bases = served.filter(c => STA.includes(c)), rest = served.filter(c => !STA.includes(c));
+  const opt = (v, t, on) => `<option value="${esc(String(v))}"${on ? " selected" : ""}>${esc(t)}</option>`;
+  const group = (l, cs) => cs.length ? `<optgroup label="${l}">${cs.map(c => opt(c, `${c} ${cityName(c)}`, c === p.at)).join("")}</optgroup>` : "";
+  let from = ""; for(let h = STORM_FROM[0]; h <= STORM_FROM[1]; h++) from += opt(h, hhmm(h*60), h === p.from);
+  return `<div class="panel" id="stormPanel"><h2>Storm <span class="sub">Shut one airport for a few hours. <button type="button" class="gterm explain" data-explain="storm">How this is worked out</button></span></h2>`
+    + `<div class="toolbar st-ctl"><label>Airport <select id="stAt">${group("Your stations", bases)}${group("Everywhere else", rest)}</select></label>`
+    + `<label>From <select id="stFrom">${from}</select></label>`
+    + `<label>For <select id="stHrs">${STORM_HRS.map(h => opt(h, h === 1 ? "1 hour" : `${h} hours`, h === p.hrs)).join("")}</select></label>`
+    + `<span id="stBtns">${stormButtons()}</span></div><div id="stormOut" aria-live="polite">${stormHTML()}</div></div>`;
+}
+const stormButtons = () => stormNow()
+  ? `<button class="btn sm primary" data-storm="map">Watch it on the map</button> <button class="btn sm" data-storm="off">Clear the storm</button>`
+  : `<button class="btn sm primary" data-storm="on">Send the storm</button>`;
+
+function stormResult(){
+  const W = dayOf(M, stormNow()), run = relOf(M).run;
+  if(!W.sum) W.sum = stormSummary(run, W);
+  const E = econReady() && econOf(M).rev;
+  if(E && W.miss == null){
+    // The storm's day and the two around it, with and without it.
+    const P = dayOf(M, null); if(P.miss == null) P.miss = relMissed(P, E.itins, STORM_DAYS - 1).missed;
+    W.miss = Math.round((relMissed(W, E.itins, STORM_DAYS - 1).missed - P.miss)*(STORM_DAYS - 1));
+  }
+  return W;
+}
+function stormHTML(){
+  const st = stormNow(); if(!st) return "";
+  const W = stormResult(), s = W.sum, at = esc(st.at);
+  const card = (k, v, note, title) => `<div class="kpi" title="${esc(title)}"><div class="k">${k}</div><div class="v">${v}</div><div class="knote">${note}</div></div>`;
+  if(!s.late) return `<div class="pad"><p class="note">No flight lands 15 minutes later because of it. ${s.held ? `${fmt(s.held)} waited, none for long.` : `Nothing uses ${at} in those hours.`}</p></div>`;
+  const knock = s.late - s.waited;
+  return `<div class="pad"><div class="kpis dl-kpis">`
+    + card("Waited for it", fmt(s.held), `flights, the longest ${durHM(s.longest)}`, "Flights that could not leave, or could not come, until the airport reopened and the queue reached them")
+    + card("Made late", fmt(s.late), `flights, ${fmt(knock)} by an aircraft the storm had delayed`, "Flights landing 15 minutes or more after they would have without the storm")
+    + card("Missed connections", W.miss == null ? "…" : W.miss > 0 ? `+${fmt(W.miss)}` : fmt(Math.max(0, W.miss)), W.miss == null ? "working it out" : "passengers, on top of an ordinary day", `Passengers with under ${REL_DOORS} minutes left between aircraft`)
+    + card("Still late the next day", s.next ? fmt(s.next) : "None", `${s.next ? "flights, the last landing" : "The last one lands"} at ${clockIn(st.at, s.last).replace(" the next day", "")}, ${at} time`, "Flights made late that were planned for after 03:00 the next day")
+    + `</div>${stormHours(W)}<p class="note st-say">${s.away ? `${fmt(s.away)} of the ${fmt(s.late)} late flights never touch` : `Every late flight touches`} ${at}. `
+    + `The delay reached ${fmt(s.places)} other airport${s.places === 1 ? "" : "s"}.</p></div>`;
+}
+/* Two rows on one clock and one scale: the flights that waited, and the ones
+   their aircraft were late for afterwards. Two rows rather than two colours,
+   because the page's colour is whatever livery you picked. */
+function stormHours(W){
+  const {hours, waited, late} = W.sum, st = W.storm, a = Math.min(st.from, hours.findIndex(Boolean));
+  const b = Math.min(hours.length - 1, a + 23), beyond = hours.slice(b + 1).reduce((n, h) => n + (h ? h[0] + h[1] : 0), 0);
+  const top = Math.max(1, ...hours.flatMap(h => h || [])), hh = i => String(mod(i, 24)).padStart(2, "0"), at = esc(st.at);
+  const row = (j, name, n) => { let cols = "";
+    for(let i = a; i <= Math.max(b, a + 5); i++){ const v = hours[i] ? hours[i][j] : 0, shut = i >= st.from && i < st.from + st.hrs;
+      cols += `<div class="sh-col${shut ? " shut" : ""}" title="${hh(i)}:00 to ${hh(i)}:59 · ${fmt(v)} flight${v === 1 ? "" : "s"}${shut ? ` · ${at} shut` : ""}">`
+        + `${v ? `<i style="height:${(v/top*80).toFixed(1)}%"></i>${v === top ? `<b style="bottom:${(v/top*80).toFixed(1)}%">${fmt(v)}</b>` : ""}` : ""}</div>`; }
+    return `<div class="sh-lab"><b>${fmt(n)}</b> ${name}</div><div class="sh-row">${cols}</div>`; };
+  let axis = ""; for(let i = a; i <= Math.max(b, a + 5); i++) axis += `<span>${(i - a) % 2 ? "" : hh(i)}</span>`;
+  return `<div class="sh" aria-hidden="true"><div class="sh-cap">Flights made late, by the hour they should have left, ${at} time. Shaded: ${at} shut.</div>`
+    + row(0, "waited for the storm", waited) + row(1, "caught by a late aircraft", late - waited)
+    + `<div></div><div class="sh-axis">${axis}</div></div>` + (beyond ? `<p class="note">${fmt(beyond)} more after that.</p>` : "")
+    + `<div class="sronly"><table><caption>Flights made late by the hour they should have left</caption><tbody>`
+    + hours.map((h, i) => h ? `<tr><th>${hh(i)}:00</th><td>${h[0]} waited for the storm</td><td>${h[1]} caught by a late aircraft</td></tr>` : "").join("") + `</tbody></table></div>`;
+}
+/* Everything that shows the storm, after it changes. The controls stay put, so
+   the one being used keeps its focus. */
+function stormChanged(){
+  const o = $("#stormOut"), b = $("#stBtns");
+  if(b) b.innerHTML = stormButtons();
+  if(o) o.innerHTML = stormHTML();
+  if(typeof paintMapDay === "function") paintMapDay();
+}
+function wireStorm(){
+  for(const id of ["stAt", "stFrom", "stHrs"]){ const e = $("#" + id); if(!e) continue;
+    e.onchange = () => guard(() => {
+      stormPick = {at: $("#stAt").value, from: +$("#stFrom").value, hrs: +$("#stHrs").value};
+      if(STORM){ STORM = Object.assign({}, stormPick); stormChanged(); } }); }
+}
+
+/* ----- the day the Board shows ----- */
+function dayDelay(f, leaving){
+  const W = dayOf(M, stormNow()), n = W.n;
+  if(!W.idx) W.idx = new Map(W.F.map((f, i) => [f.id, i]));
+  const i = W.idx.get(f.id), q = n + i, late = Math.round(leaving ? W.left(q) : W.late[q]);
   if(late < 5) return {late: 0, why: ""};
-  // Named only when the aircraft's last flight is most of the reason.
-  return {late, why: R.run.got[j] > late/2 ? `aircraft late from ${R.run.F[R.run.prev[i]].o}` : ""};
+  // Named only when it is most of the reason.
+  return {late, why: W.hold[q] > late/2 ? `storm at ${W.storm.at}` : W.got[q] > late/2 ? `aircraft late from ${W.F[relOf(M).run.prev[i]].o}` : ""};
 }

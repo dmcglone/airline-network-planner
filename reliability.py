@@ -3,8 +3,10 @@
 
     python reliability.py      fits the delay curve and prints its two numbers
 
-verify.py calls fly() with the schedule the page built and compares the answers.
+verify.py calls fly() and storm() with the schedule the page built and compares
+the answers.
 """
+import heapq
 from math import cos, erf, exp, log, pi, sqrt
 
 # Bureau of Transportation Statistics, Airline On-Time Statistics and Delay
@@ -71,6 +73,63 @@ def fly(lines, mu, s, early=EARLY, cap=CAP):
                 if behind >= LATE:
                     lates += 1; handed += got; mine += max(0.0, behind - got)
     return {"onTime": 1 - lates/flights, "passed": handed/(handed + mine), "tight": tight}
+
+
+def lateness(lines, mu, s, early=EARLY, cap=CAP):
+    """The same 200 days as fly(), kept: for each aircraft, a list of days, and
+    for each day the (handed, own) minutes of its flights in order."""
+    r = rng(SEED); out = []
+    for legs in lines:
+        slack = [dep + (0 if i else 1440) - legs[i-1][0] - legs[i-1][1] - turn
+                 for i, (dep, _, turn) in enumerate(legs)]
+        behind = 0.0; days = []
+        for _ in range(DAYS):
+            day = []
+            for spare in slack:
+                z = sqrt(-2 * log(1 - next(r))) * cos(2 * pi * next(r))
+                got = max(0.0, behind - spare); own = min(cap, exp(mu + s*z)) - early
+                behind = got + own; day.append((got, own))
+            days.append(day)
+        out.append((slack, days))
+    return out
+
+
+STORM_DAYS, STORM_RATE = 4, 12
+
+
+def busiest_hour(times):
+    t = sorted(x % 1440 for x in times)
+    return max((sum(1 for y in t + [y + 1440 for y in t] if x <= y < x + 60) for x in t), default=0)
+
+
+def storm(lines, ends, known, day, at, shut, opens):
+    """One day again with airport `at` shut from `shut` to `opens`, minutes UTC on
+    that day. `ends` holds each flight's (origin, destination) and `known` is
+    lateness(). Returns (departure, arrival, late, wait) by (aircraft, step)."""
+    def queue(side):
+        times = [dep + (blk if side else 0) for legs, od in zip(lines, ends) for (dep, blk, _), e in zip(legs, od) if e[side] == at]
+        return {"free": opens, "gap": 60 / max(STORM_RATE, busiest_hour(times)), "gone": False}
+    queues = queue(0), queue(1)
+    def slot(q, t):
+        if t < shut or q["gone"]: return t
+        if t >= q["free"]:
+            q["gone"] = True; return t
+        s = q["free"]; q["free"] += q["gap"]; return s
+    todo, done = [], {}
+    def ready(l, step, behind):
+        k = len(lines[l])
+        if step >= k * STORM_DAYS: return
+        slack, days = known[l]; d, i = divmod(step, k); first, own = days[day - 1 + d][i]
+        got = max(0.0, behind - slack[i]) if step else first
+        leave = (d - 1) * 1440 + lines[l][i][0] + got + max(0.0, own); air = lines[l][i][1] + min(0.0, own)
+        heapq.heappush(todo, (leave + (air if ends[l][i][1] == at else 0), l, step, leave, air, got + own))
+    for l in range(len(lines)): ready(l, 0, 0.0)
+    while todo:
+        _, l, step, leave, air, late = heapq.heappop(todo); o, d = ends[l][step % len(lines[l])]
+        go = slot(queues[0], leave) if o == at else slot(queues[1], leave + air) - air if d == at else leave
+        wait = max(0.0, go - leave); done[l, step] = (leave + wait, leave + wait + air, late + wait, wait)
+        ready(l, step + 1, late + wait)
+    return done
 
 
 if __name__ == "__main__":

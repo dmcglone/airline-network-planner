@@ -233,6 +233,9 @@
         <span style="border-left:1px solid var(--line);padding-left:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <label style="font-size:12.5px;color:var(--ink-2);display:flex;gap:6px;align-items:center">
             <input type="checkbox" id="liveOn" checked> Live traffic</label>
+          <label style="font-size:12.5px;color:var(--ink-2);display:flex;gap:6px;align-items:center" title="Fly one simulated day from the Delays tab, with late aircraft marked">
+            <input type="checkbox" id="liveLate"> Delays</label>
+          <button class="btn sm" data-storm="pick" title="Shut an airport for a few hours">Storm</button>
           <button class="btn sm" id="liveNow">Now</button>
           <select id="liveSpeed" title="Playback speed">
             <option value="1">real time</option><option value="30">30&times;</option>
@@ -242,6 +245,7 @@
         <span class="dim" id="liveStat" style="font-size:12.5px"></span>
       </div>
       <div class="playstrip" id="playStrip" hidden></div>
+      <div class="playstrip" id="stormStrip" hidden></div>
       <div class="maprow">
         <div class="mapwrap" id="mapwrap">
           <div class="mapctl">
@@ -254,7 +258,7 @@
             <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--ink-3)"><span>1</span><span id="rampMax">11</span></div>
             <div style="margin-top:7px"><span class="sw" style="background:var(--accent)"></span>Station
               <span class="sw" style="background:var(--steel);margin-left:9px"></span>Destination</div>
-            <div style="margin-top:4px"><svg class="legplane" viewBox="-.5 -.5 1 1" aria-hidden="true"><use href="#planeTop"/></svg>Aircraft in flight</div>
+            <div style="margin-top:4px" id="legPlanes"><svg class="legplane" viewBox="-.5 -.5 1 1" aria-hidden="true"><use href="#planeTop"/></svg>Aircraft in flight</div>
           </div>
           <svg id="map" role="img" aria-label="Route map"></svg>
         </div>
@@ -271,7 +275,7 @@
         <span class="ac" style="min-width:270px"><input type="text" id="bAp" class="grow" placeholder="Type a code or city, like PHL or Nashville" autocomplete="off"></span>
         <select id="bWhen"><option value="now">Starting from now</option><option value="all">Full day, 00:00 onward</option></select>
         <label style="font-size:12.5px;color:var(--ink-2);display:flex;gap:6px;align-items:center">
-          <input type="checkbox" id="bIrr"> Show an ordinary day's delays</label>
+          <input type="checkbox" id="bIrr"> <span id="bIrrSay">Show an ordinary day's delays</span></label>
       </div>
       <div class="apsum" id="apsum"></div>
     </div>
@@ -279,7 +283,7 @@
       <div class="fids" id="fidsDep"></div>
       <div class="fids" id="fidsArr"></div>
     </div>
-    <p class="note" style="margin-top:14px"><b>Show an ordinary day's delays</b> takes one day from the <button class="linkbtn" data-goto="delays">Delays</button> tab. The schedule stays as it is.</p>
+    <p class="note" style="margin-top:14px">Delays here are one simulated day from the <button class="linkbtn" data-goto="delays">Delays</button> tab, with its storm if you have sent one. The schedule stays as it is.</p>
   </section>
   <section class="pane" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
     <div class="panel">

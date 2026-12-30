@@ -136,6 +136,7 @@ function drawMap(){
   svg.innerHTML=h;
   applyView();
   drawMapSide();
+  paintMapBits();
 }
 /* A tapped route: the market, both directions, with the day's departures. */
 function drawMarketSide(){
@@ -191,7 +192,25 @@ function drawMapSide(){
    The card beside the map for the aircraft you tapped. Who is on board and what
    it earns come from the same models as the Economics tab, for this flight on
    the design day; the clock only moves the aircraft along. */
-const flightAt = (f, now) => mod(now - f.depU, 1440);        // minutes since it left the gate
+/* The selected flight at this moment: t minutes since it left, run minutes in
+   the air. As planned, or on the simulated day when Delays is on. */
+function flightNow(f, now){
+  const D = mapDay();
+  if(!D){ const t = mod(now - f.depU, 1440), up = t < f.blkMin;
+    return {t, run: f.blkMin, up, landed: !up && t - f.blkMin < 720, dep: f.dep, arr: f.arr, key: "", late: 0, left: 0}; }
+  const T = dayClock(D, now), i = D.F.findIndex(x => x.id === f.id); let q = i;
+  while(q + D.n < D.dep.length && D.arr[q] + 720 <= T) q += D.n;      // the one flying, just landed or next to go
+  const t = T - D.dep[q], run = D.arr[q] - D.dep[q];
+  return {t, run, up: t >= 0 && t < run, landed: t >= run, dep: loc(f.o, D.dep[q]), arr: loc(f.d, D.arr[q]),
+    key: D.key + "/" + (q - i)/D.n, late: Math.round(D.late[q]), left: Math.round(D.left(q)), D, q, i};
+}
+/* Why it is late, in minutes, largest reason first. */
+function lateWhy(x){
+  const {D, q, i} = x, own = D.late[q] - D.got[q] - D.hold[q], from = D.F[relOf(M).run.prev[i]].o;
+  return [[D.hold[q], n => `${n} waiting for the storm at ${D.storm && D.storm.at}`],
+    [D.got[q], n => `${n} because the aircraft came in late from ${from}`], [own, n => `${n} lost on this flight itself`]]
+    .filter(([v]) => v >= 5).sort((a, b) => b[0] - a[0]).map(([v, say]) => esc(say(durHM(v)))).join(", ");
+}
 function drawFlightSide(){
   const f = M.flights.find(x=>x.fn===LIVE.sel), box = $("#mapside"); if(!f || !box) return false;
   const type = state.fleet.find(x=>x.t===f.t), rot = M.rots.find(r=>r.id===f.line), E = econReady();
@@ -208,15 +227,19 @@ function drawFlightSide(){
         : cell("After its costs", moneyK(net), net<0 ? "costs more than it earns" : "before ownership and overhead", net<0)) + `</div>`
       + (est ? `<p class="note">Most of this flight's demand is estimated, so treat its money as a rough guide.</p>` : "");
   }
-  const end = (ap, word, t) => `<div><b>${esc(ap)}</b><span>${esc(cityName(ap))}</span><span class="mono">${word} ${hhmm(t)}</span></div>`;
-  box.innerHTML = `<div class="fl" data-flfn="${f.fn}"><div class="fl-top"><h3>${esc(flightNo(f.fn))}</h3><span class="chip">${esc(f.t)}</span>`
+  const X = flightNow(f, liveClock()), lateAt = x => { if(!X.D) return ""; const j = X.D.F.findIndex(y => y.id === x.id), v = Math.round(X.D.late[X.q - X.i + j]);
+    return v >= REL_LATE ? `<span class="fl-l">+${durHM(v)}</span>` : ""; };
+  const end = (ap, word, t, plan) => `<div><b>${esc(ap)}</b><span>${esc(cityName(ap))}</span><span class="mono">${word} ${hhmm(t)}</span>`
+    + (Math.abs(mod(Math.round(t) - plan + 720, 1440) - 720) >= 5 ? `<span class="dim">planned ${hhmm(plan)}</span>` : "") + `</div>`;
+  box.innerHTML = `<div class="fl" data-flfn="${f.fn}" data-flday="${esc(X.key)}"><div class="fl-top"><h3>${esc(flightNo(f.fn))}</h3><span class="chip">${esc(f.t)}</span>`
     + `<button class="btn sm" id="clrSel" aria-label="Close this flight">Close</button></div>`
     + `<div class="fl-air">${type ? liverySideView(type, 300, {flying:true}) : ""}</div>`
-    + `<div class="fl-od">${end(f.o, "left", f.dep)}${end(f.d, "arrives", f.arr)}</div>`
+    + `<div class="fl-od">${end(f.o, "left", X.dep, f.dep)}${end(f.d, "arrives", X.arr, f.arr)}</div>`
+    + (X.late >= REL_LATE ? `<p class="fl-why"><b>${durHM(X.late)} late:</b> ${lateWhy(X)}</p>` : "")
     + `<div class="fl-bar" role="progressbar" aria-label="How far along the flight is" aria-valuemin="0" aria-valuemax="100"><i></i><svg viewBox="-.5 -.5 1 1" aria-hidden="true"><use href="#planeTop" transform="rotate(90)"/></svg></div>`
     + `<p class="fl-now" aria-live="off"></p>` + nums
     + `<div class="fl-day"><span class="k">This aircraft today</span>${legs.map(x=>
-        `<button class="fl-leg${x===f?" on":""}" data-flgo="${x.fn}"${x===f?` aria-current="true"`:""}><span class="mono">${hhmm(x.dep)}</span><b>${esc(x.o)}–${esc(x.d)}</b><span class="dim">${hrsHM(x.blkMin/60)}</span></button>`).join("")}</div>`
+        `<button class="fl-leg${x===f?" on":""}" data-flgo="${x.fn}"${x===f?` aria-current="true"`:""}><span class="mono">${hhmm(x.dep)}</span><b>${esc(x.o)}–${esc(x.d)}</b><span class="dim">${lateAt(x)}${hrsHM(x.blkMin/60)}</span></button>`).join("")}</div>`
     + (rot ? `<p class="note">${hrsHM(rot.block)} of flying, then overnight at ${esc(cityName(rot.ron))}. Times are local.</p>` : "")
     + `<button class="btn sm" id="flSeats">Look inside</button></div>`;
   $("#clrSel").onclick = ()=>{ LIVE.sel=null; drawMapSide(); drawPlanes(); };
@@ -231,10 +254,11 @@ function tickFlightSide(now){
   const el = $("#mapside .fl"); if(!el) return;
   if(+el.dataset.flfn !== LIVE.sel || (econReady() && el.querySelector(".fl-wait"))){ drawMapSide(); return; }
   const f = M.flights.find(x=>x.fn===LIVE.sel); if(!f) return;
-  const t = flightAt(f, now), up = t < f.blkMin, fr = up ? t/f.blkMin : t - f.blkMin < 720 ? 1 : 0, left = Math.max(1, Math.round(f.blkMin - t));
+  const {t, run, up, landed, dep, arr, key} = flightNow(f, now), fr = up ? t/run : landed ? 1 : 0, left = Math.max(1, Math.round(run - t));
+  if(key !== el.dataset.flday){ drawMapSide(); return; }      // another day of the simulation, or another storm
   const bar = el.querySelector(".fl-bar"); bar.style.setProperty("--fr", (fr*100).toFixed(2)+"%"); bar.setAttribute("aria-valuenow", Math.round(fr*100));
   const say = up ? `<b>${left >= 60 ? hrsHM(left/60) : left+" min"}</b> to run, ${fmt(Math.round(f.nm*fr))} of ${fmt(Math.round(f.nm))} nm`
-    : fr ? `<b>Landed</b> at ${hhmm(f.arr)}` : `<b>Leaves</b> at ${hhmm(f.dep)}`;
+    : fr ? `<b>Landed</b> at ${hhmm(arr)}` : `<b>Leaves</b> at ${hhmm(dep)}`;
   const p = el.querySelector(".fl-now"); if(p.innerHTML !== say) p.innerHTML = say;
 }
 /* ---------- live traffic ---------- */
@@ -243,9 +267,26 @@ function tickFlightSide(now){
 let LIVE={on:true, speed:1, clock:null, timer:null, sel:null, dt:0.25, left:null, onEnd:null, onTick:null};
 function utcNowMin(){ const d=new Date(); return d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60; }
 function liveClock(){ return LIVE.clock===null ? utcNowMin() : LIVE.clock; }
+/* The simulated day the map is flying, or null for the timetable. The map's
+   clock loops, so it covers the 24 hours from 03:00 where the storm is, when
+   least is in the air. */
+const mapDay = () => $("#liveLate").checked && M.flights.length ? dayOf(M, stormNow()) : null;
+const dayStart = D => 180 - off(D.storm ? D.storm.at : STA[0]);
+const dayClock = (D, now) => dayStart(D) + mod(now - dayStart(D), 1440);
 function airborne(now,filt){
   const fs=filt?filt.st:"", ft=filt?filt.ty:"";
-  const out=[];
+  const out=[], D=mapDay();
+  if(D){
+    const T=dayClock(D,now);
+    for(let at=0; at<D.dep.length; at++){
+      if(!(D.dep[at]<=T && T<D.arr[at])) continue;
+      const f=D.F[at%D.n];
+      if((fs && f.o!==fs && f.d!==fs) || (ft && f.t!==ft)) continue;
+      const fr=(T-D.dep[at])/(D.arr[at]-D.dep[at]), p=gcPoint(f.o,f.d,fr); if(!p) continue;
+      out.push({f,fr,p,q:gcPoint(f.o,f.d,Math.min(1,fr+0.01)),mins:Math.round(D.arr[at]-T),late:Math.round(D.late[at])});
+    }
+    return out;
+  }
   for(const f of M.flights){
     if(fs && f.o!==fs && f.d!==fs) continue;
     if(ft && f.t!==ft) continue;
@@ -272,8 +313,11 @@ function drawPlanes(){
   // share a phone-sized map, and larger as you zoom in.
   const len={}; let Lmax=1;
   for(const f of state.fleet){ len[f.t]=sideDims(f).L; Lmax=Math.max(Lmax,len[f.t]); }
-  const top=Math.min(16,Math.max(8,1.1/k));
-  g.innerHTML=list.map(a=>{
+  const top=Math.min(16,Math.max(8,1.1/k)), D=mapDay();
+  if(D) list.sort((a,b)=>a.late-b.late);                 // the latest on top
+  g.setAttribute("class", D ? "days" : "");
+  const [cloud,sign]=D ? stormMark(D,now,k*(svg.clientWidth<560 ? .7 : 1)) : ["",""];
+  g.innerHTML=cloud+list.map(a=>{
     const m1=merc(a.p.lon,a.p.lat), m2=merc(a.q.lon,a.q.lat);
     const ang=Math.atan2(m2[1]-m1[1],m2[0]-m1[0])*180/Math.PI+90;
     const on=LIVE.sel===a.f.fn, px=top*(len[a.f.t]||Lmax)/Lmax*(on?1.4:1);
@@ -281,9 +325,9 @@ function drawPlanes(){
     // pixels by dividing by it. The circle keeps a small plane as easy to tap
     // as the arrowhead it replaced.
     return `<g transform="translate(${m1[0].toFixed(3)} ${m1[1].toFixed(3)}) rotate(${ang.toFixed(1)}) scale(${(px*k).toFixed(4)})"`
-      + ` class="plane${on?" on":""}" data-fn="${a.f.fn}" stroke-width="${(1.6/px).toFixed(3)}">`
+      + ` class="plane${on?" on":""}${D && a.late>=REL_LATE ? a.late>=60 ? " late hour" : " late" : ""}" data-fn="${a.f.fn}" stroke-width="${(1.6/px).toFixed(3)}">`
       + `<circle r="${Math.max(0.6,6/px).toFixed(2)}"/><use href="#planeTop"/></g>`;
-  }).join("");
+  }).join("")+sign;
   // Filtered to a station, the clock is that station's: banks are planned in local time.
   const t=mod(fs ? loc(fs,now) : now,1440), hh=Math.floor(t/60), mm=Math.floor(t%60);
   $("#liveClock").textContent=String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0")+(fs ? " at "+fs : " UTC");
@@ -291,8 +335,60 @@ function drawPlanes(){
   $("#liveStat").innerHTML=`<b>${fmt(list.length)}</b> airborne`
     + (scoped ? ` <span style="opacity:.7">of ${fmt(all.length)} network-wide</span> · `
               : ` · ${fmt(M.totals.tails-all.length)} on the ground · `)
-    + `${fmt(list.reduce((s,a)=>s+a.f.nm,0))} nm in the air`;
+    + (D ? `<b class="bad">${fmt(list.filter(a=>a.late>=REL_LATE).length)}</b> running late`
+         : `${fmt(list.reduce((s,a)=>s+a.f.nm,0))} nm in the air`);
+  if(D) tickStormStrip(now);
   tickFlightSide(now);
+}
+/* ----- the simulated day on the map ----- */
+/* Flights the storm is holding on the ground right now, there and elsewhere. */
+function stormHolds(D, T){
+  let here = 0, away = 0;
+  for(let q = 0; q < D.dep.length; q++) if(D.hold[q] > 0 && D.dep[q] - D.hold[q] <= T && T < D.dep[q]){ if(D.F[q % D.n].o === D.storm.at) here++; else away++; }
+  return {here, away};
+}
+/* The storm over its airport: cloud and a closed sign while it is shut, then a
+   dashed ring until nothing is waiting any more. The cloud goes under the
+   aircraft and the words over them. */
+function stormMark(D, now, k){
+  if(!D.storm) return ["", ""];
+  const T = dayClock(D, now), A = AP[D.storm.at], shut = T >= D.shut && T < D.open; if(!A) return ["", ""];
+  const {here, away} = stormHolds(D, T); if(T < D.shut || (!shut && !(here + away))) return ["", ""];
+  const p = merc(A[3], A[2]);
+  const puff = [[0, 0, 24], [-17, 7, 17], [18, 6, 18], [-6, -13, 17], [12, -11, 15]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join("");
+  const put = x => `<g class="storm" transform="translate(${p[0].toFixed(3)} ${p[1].toFixed(3)}) scale(${k.toFixed(5)})">${x}</g>`;
+  return [put(shut ? `<g class="st-cloud">${puff}</g><path class="st-bolt" d="M4 -19L-9 3H-1L-5 19L10 -5H2Z"/>` : `<circle class="st-ring" r="26"/>`),
+    put(`<text y="${shut ? 40 : 42}">${esc(D.storm.at)} ${shut ? `shut to ${hhmm((D.storm.from + D.storm.hrs)*60)}` : "clearing"}</text>`)];
+}
+/* What goes with Delays being on or off, or the storm changing: the legend, the
+   strip above the map, the flight card and the aircraft. */
+function paintMapDay(){ paintMapBits(); if(tab === "map"){ drawMapSide(); drawPlanes(); } }
+function paintMapBits(){
+  const D = mapDay(), lp = (cls, t) => `<span class="lg-p"><svg class="legplane ${cls}" viewBox="-.62 -.62 1.24 1.24" aria-hidden="true"><circle r=".6"/><use href="#planeTop"/></svg>${t}</span>`;
+  $("#legPlanes").innerHTML = D ? `<div class="k">Expected in</div>${lp("ot", "On time")}${lp("late", "15 minutes late or more")}${lp("late hour", "An hour late or more")}` : lp("", "Aircraft in flight");
+  const s = $("#stormStrip"); s.hidden = !(D && D.storm);
+  if(!s.hidden) s.innerHTML = `<b>Storm at ${esc(cityName(D.storm.at))}</b><span class="dim">${hhmm(D.storm.from*60)} to ${hhmm((D.storm.from + D.storm.hrs)*60)}</span>`
+    + `<span class="ps-v" id="ssTime"></span><span class="ps-v" id="ssNow"></span><span class="ps-btns"><button class="btn sm" data-storm="again">Replay</button>`
+    + `<button class="btn sm" data-storm="pick">Change it</button><button class="btn sm" data-storm="off">Clear the storm</button></span>`;
+}
+function tickStormStrip(now){
+  const D = mapDay(), t = $("#ssTime"), n = $("#ssNow"); if(!D || !D.storm || !t || !n) return;
+  const T = dayClock(D, now), {here, away} = stormHolds(D, T), at = D.storm.at, W = here + away;
+  t.textContent = `${hhmm(loc(at, T))} at ${at}`;
+  // Flights bound for it start waiting before it shuts, long ones hours before.
+  n.textContent = T < D.shut ? `shuts in ${durHM(Math.max(1, D.shut - T))}${away ? `, ${fmt(away)} already waiting elsewhere to come` : ""}`
+    : W ? `${fmt(here)} waiting to leave ${at}, ${fmt(away)} waiting elsewhere to come` : T < D.open ? "nothing waiting yet" : "nothing waiting; late aircraft still flying it off";
+}
+/* From an hour before it begins, fast enough that a day takes two minutes. */
+function playStorm(){
+  const st = stormNow(); if(!st) return;
+  if(typeof stopMissionDay === "function") stopMissionDay();
+  $("#liveLate").checked = $("#liveOn").checked = LIVE.on = true; $("#mStation").value = ""; $("#mType").value = "";
+  LIVE.sel = null; mapSel = null; mapMkt = null; VIEW = null;
+  LIVE.clock = mod(utc(st.at, st.from*60 - 60), 1440); LIVE.speed = 600; $("#liveSpeed").value = "600"; liveStart(0.1);
+  if(tab !== "map") goTab("map"); else drawMap();
+  paintMapDay();
+  $("#stormStrip").scrollIntoView({block: "start"});       // sent from halfway down the Delays page
 }
 function liveTick(){
   if(LIVE.clock!==null && LIVE.speed>0){
@@ -320,6 +416,7 @@ function liveStart(dt){ LIVE.dt=dt||0.25; clearInterval(LIVE.timer); LIVE.timer=
       if(a){ const f=a.f;
         tip.innerHTML=`<b>${esc(flightNo(f.fn))}</b> ${f.o} → ${f.d} · ${f.t}<br>${esc(cityName(f.o))} to ${esc(cityName(f.d))}<br>`
           +`${Math.round(a.fr*100)}% flown · ${a.mins} min to run · ${fmt(f.nm)} nm<br>`
+          +(a.late>=REL_LATE ? `<b>${durHM(a.late)} late</b><br>` : "")
           +`<span style="opacity:.75">rotation ${f.line}</span>`;
         tip.hidden=false;
         const r=wrap.getBoundingClientRect();
@@ -343,6 +440,7 @@ function liveStart(dt){ LIVE.dt=dt||0.25; clearInterval(LIVE.timer); LIVE.timer=
   });
   svg.addEventListener("mouseleave",()=>{tip.hidden=true;});
   $("#liveOn").onchange=e=>{ LIVE.on=e.target.checked; drawPlanes(); };
+  $("#liveLate").onchange=()=>guard(paintMapDay);
   $("#liveNow").onclick=()=>{ LIVE.clock=null; drawPlanes(); };
   $("#liveSpeed").onchange=e=>{ LIVE.speed=+e.target.value;
     if(LIVE.speed>1 && LIVE.clock===null) LIVE.clock=utcNowMin(); };

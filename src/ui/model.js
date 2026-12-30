@@ -176,9 +176,11 @@ const MODEL_SECTIONS = [
         whole model is a single design day, so a February network and a July one
         are the same network.`],
       [`Delays come one flight at a time`,
-       `The Delays tab gives each flight its own bad luck. Real bad days are
-        shared: a storm holds a whole hub. Nothing is cancelled, no spare aircraft
-        steps in, no turn is hurried and no flight waits for a connection. Being
+       `The 200 days on the Delays tab give each flight its own bad luck. Real bad
+        days are shared, so on-time figures here miss the worst of them. The storm
+        on that tab shuts one airport on one day, when real weather moves and shuts
+        several. Nothing is cancelled or diverted, no spare aircraft steps in, no
+        turn is hurried and no flight waits for a connection. Being
         on time earns no revenue here either, so the money pages show what a
         buffer costs and never what it is worth.`]
     ]
@@ -232,8 +234,9 @@ const MODEL_SECTIONS = [
          is the real requirement.`,
         `On the Board, a flight's status comes from the current time at that
          airport. Show an ordinary day's delays puts one day from the Delays tab
-         on the board, and names the airport a late aircraft came from. It is off
-         by default and the schedule underneath stays the same.`]
+         on the board, with its storm if you have sent one, and says when an aircraft
+         came in late or the storm held it. It is off by default and the schedule
+         underneath stays the same.`]
   },
   {
     id: "delays", page: true, h: "How delays are worked out",
@@ -260,6 +263,25 @@ const MODEL_SECTIONS = [
          flights that sell differently at their new times. A rebuild re-times much
          of the day, which can move the result by tens of thousands of dollars on
          its own, so read the trend down the column rather than any one row.`]
+  },
+  {
+    id: "storm", page: true, h: "How a storm is worked out",
+    p: [`The storm shuts one airport for the hours you pick, on the middle day of the
+         200. Flights due to leave wait. Flights bound for it wait where they are,
+         even ones due to leave before it starts, because a storm is forecast. When
+         it reopens they go in the order they were ready, no faster each way than
+         the busiest hour that airport has in your schedule, or ${STORM_RATE} an hour if that
+         is more. The limit lasts until the queue has gone. It is judgement.`,
+        `Every flight keeps the luck it had on that day, so each difference is the
+         storm's. A flight counts as made late when it lands 15 minutes or more after
+         it otherwise would have. It either waited for the storm or was caught by an
+         aircraft that had.`,
+        `An airline would cancel some of these flights to save the rest. The planner
+         flies them all, so a long storm looks worse here than it would be.`,
+        `The storm is a what-if. It is not saved or shared with your airline, and a
+         reload clears it. Tick Delays on the Map to watch that day: aircraft expected
+         15 minutes late or more turn red, and an hour or more get a ring. The map's
+         day runs from 03:00 at the airport with the storm.`]
   },
   {
     id: "roles", page: true, h: "What a station's role changes",
