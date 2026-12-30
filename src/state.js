@@ -253,13 +253,14 @@ function applyConfig(c){
   if(c.banks && typeof c.banks==="object")
     BANKS = JSON.parse(JSON.stringify(Object.assign({}, BANKS,
       pick(c.banks, ([k, v]) => own(ROLE_LABEL, k) && mins(v) && v.length > 0 && v.length <= MAX_BANKS))));
-  if(c.curfew && typeof c.curfew==="object")
-    CURFEW = JSON.parse(JSON.stringify(pick(c.curfew, ([k, v]) => isStationCode(k) && mins(v) && v.length===2)));
   // Minutes of the day, and windows of them. The engine walks a red-eye window and
   // the spoke push hours in 5-minute steps, so a window like [0, 1e15] or a push
-  // hour of -1e15 from somebody else's file would hang the page that opened it.
+  // hour of -1e15 from somebody else's file would hang the page that opened it. A
+  // curfew moves the push hours, so it is held to the same rule.
   const minute = x => isNum(x) && x >= 0 && x <= 1440;
   const win = a => Array.isArray(a) && a.length===2 && a.every(minute) && a[0] <= a[1];
+  if(c.curfew && typeof c.curfew==="object")
+    CURFEW = JSON.parse(JSON.stringify(pick(c.curfew, ([k, v]) => isStationCode(k) && win(v))));
   if(minute(c.mct)) MCT = c.mct;
   if(minute(c.spokeEarliest)) SPOKE_EARLIEST = c.spokeEarliest;
   if(win(c.redDep)) RED_DEP = c.redDep.slice();

@@ -236,9 +236,10 @@ for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
                 _,depX,arrB=best
                 if B in CURFEW: depX=max(depX, utc(B,CURFEW[B][0])-bo)
             depX=push_until(night,B,depX)          # keep same-market departures apart
-            while SLOT[(night,int(round(loc(night,depX)))%1440)]>=2:   # no more than 2 pushes a minute
+            n4=0                                                       # once round the clock is every slot there is
+            while SLOT[(night,int(round(loc(night,depX)))%1440)]>=2 and n4<288:   # no more than 2 pushes a minute
                 if night in CURFEW and loc(night,depX)%1440>=CURFEW[night][1]: break
-                depX+=5
+                depX+=5; n4+=1
             DAWN_N[night]+=1
             mkt_add(night,B,depX)
             SLOT[(night,int(round(loc(night,depX)))%1440)]+=1

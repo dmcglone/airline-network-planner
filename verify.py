@@ -282,9 +282,10 @@ def _config_bounds(b, page_url):
         sp.goto(page_url); sp.wait_for_timeout(3000)
         r = sp.evaluate("""() => { const was = JSON.stringify(currentConfig());
           applyConfig({redDep: [0, 1e15], redDepEvening: [1e15, 0], spokeEarliest: -1e15, redArr: 1e15, mct: -5,
-                       stations: STA.concat(Array(5000).fill(STA[0])), banks: {Hub: Array(5000).fill(480), Focus: []}});
+                       stations: STA.concat(Array(5000).fill(STA[0])), banks: {Hub: Array(5000).fill(480), Focus: []},
+                       curfew: {...CURFEW, LAX: [1e300, 1e300], BOS: [1380, 360], MCO: [-5, 1380], LAS: [360, 1e15], DEN: [600]}});
           const now = JSON.stringify(currentConfig()); return {same: was === now, now}; }""")
-        return ("config numbers", r["same"], "out-of-day windows, repeated stations and endless banks refused" if r["same"]
+        return ("config numbers", r["same"], "out-of-day windows and curfews, repeated stations and endless banks refused" if r["same"]
                 else "taken: " + r["now"][:220])
     except Exception as e:
         return ("config numbers", False, "threw: " + str(e).splitlines()[0][:160])

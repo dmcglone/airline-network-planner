@@ -149,7 +149,8 @@ function build(){
           if(CURFEW[B]) depX=Math.max(depX, utc(B,CURFEW[B][0])-bo);
         }
         { let n2=0; while(!gapOk(night,B,depX) && n2<90){ depX+=5; n2++; } }
-        while(((SLOT.get(slk=night+"|"+mod(Math.round(loc(night,depX)),1440)))||0)>=2 &&
+        let n4=0;                                    // once round the clock is every slot there is
+        while(((SLOT.get(slk=night+"|"+mod(Math.round(loc(night,depX)),1440)))||0)>=2 && n4++<288 &&
               !(CURFEW[night] && mod(loc(night,depX),1440)>=CURFEW[night][1])) depX+=5;
         DAWN_N[night]=(DAWN_N[night]||0)+1;
         mktAdd(night,B,depX);
