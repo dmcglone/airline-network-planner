@@ -122,6 +122,10 @@
     <p class="note">Dotted is the night, labelled with where the aircraft sleeps. Amber is three hours or more idle.</p>
   </section>
 
+  <section class="pane" id="pane-delays" role="tabpanel" aria-labelledby="tab-delays" tabindex="0" hidden>
+    <div id="delaysHost"></div>
+  </section>
+
   <section class="pane" id="pane-stations" role="tabpanel" aria-labelledby="tab-stations" tabindex="0" hidden>
     <div class="panel">
       <h2>Bases <span class="sub">Which airports you base aircraft at, and how each one builds its day. <button type="button" class="gterm explain" data-explain="roles">What a role changes</button></span></h2>
@@ -267,7 +271,7 @@
         <span class="ac" style="min-width:270px"><input type="text" id="bAp" class="grow" placeholder="Type a code or city, like PHL or Nashville" autocomplete="off"></span>
         <select id="bWhen"><option value="now">Starting from now</option><option value="all">Full day, 00:00 onward</option></select>
         <label style="font-size:12.5px;color:var(--ink-2);display:flex;gap:6px;align-items:center">
-          <input type="checkbox" id="bIrr"> Simulate irregular ops</label>
+          <input type="checkbox" id="bIrr"> Show an ordinary day's delays</label>
       </div>
       <div class="apsum" id="apsum"></div>
     </div>
@@ -275,7 +279,7 @@
       <div class="fids" id="fidsDep"></div>
       <div class="fids" id="fidsArr"></div>
     </div>
-    <p class="note" style="margin-top:14px"><b>Simulate irregular ops</b> delays some flights on this board and leaves the schedule alone.</p>
+    <p class="note" style="margin-top:14px"><b>Show an ordinary day's delays</b> takes one day from the <button class="linkbtn" data-goto="delays">Delays</button> tab. The schedule stays as it is.</p>
   </section>
   <section class="pane" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
     <div class="panel">

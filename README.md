@@ -52,6 +52,7 @@ src/
   redeye.js         red-eye viability per market
   engine.js         the schedule builder: legs -> turns -> rotations
   validate.js       the ten checks, re-derived independently of the engine
+  reliability.js    delays: 200 simulated days of the finished schedule
   suggest.js        fix / fill / grow
   seatmap.js        cabin rules: seats, exits, monuments, seat designs
   cabin3d.js        the cabin in 3D (WebGL2, no library): shapes, light, camera
@@ -67,6 +68,7 @@ src/
     config.json     hubs, banks, curfews, feed modes, spacing, red-eye seeds
 engine.py           reference implementation — the JS mirrors this
 validate.py         the ten checks, Python side
+reliability.py      the delay model, Python side; fits its curve to BTS figures
 build.py            src/ -> dist/index.html
 verify.py           acceptance test
 make_legs.py        network.json -> legs.json, so engine.py sees the same network

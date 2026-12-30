@@ -88,7 +88,8 @@ function reconcileGeom(fleet){
    through in a few seconds: up to 10,000 flights a day, six times the example
    airline. Until 30 Dec 2026 a link could ask for a million flights on one
    route, which froze the page, and again on every visit once it was saved. */
-const MAX_FREQ = 30, MAX_TURNS = 5000, MAX_ROUTES = 2000, MAX_TYPES = 40, MAX_STATIONS = 60, MAX_BANKS = 48;
+const MAX_FREQ = 30, MAX_TURNS = 5000, MAX_ROUTES = 2000, MAX_TYPES = 40, MAX_STATIONS = 60, MAX_BANKS = 48,
+  MAX_BUFFER = 60;               // extra minutes a turn
 const TYPE_CODE_RE = /^[A-Z0-9-]{1,5}$/;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const isStationCode = s => typeof s === "string" && own(AP, s);
@@ -151,6 +152,7 @@ function cleanState(st){
   }
   if("spacing" in st && !own(SPACING, st.spacing)){ st.spacing = "balanced"; n++; }
   if("spare" in st) st.spare = num(st.spare, 0.08);
+  if("buffer" in st) st.buffer = within(num(st.buffer, 0), MAX_BUFFER, true);
   if("redeye" in st) st.redeye = num(st.redeye, 1);
   if("guest" in st){ if(st.guest) st.guest = 1; else delete st.guest; }
   return n;

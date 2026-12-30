@@ -23,6 +23,7 @@ function pageSource(){
   {const e=c.querySelector("#tRoutes"); if(e) e.innerHTML="";}
   {const e=c.querySelector("#tSched"); if(e) e.innerHTML="";}
   {const e=c.querySelector("#tRot"); if(e) e.innerHTML="";}
+  {const e=c.querySelector("#delaysHost"); if(e) e.innerHTML="";}
   {const e=c.querySelector("#stnGrid"); if(e) e.innerHTML="";}
   {const e=c.querySelector("#tFleet"); if(e) e.innerHTML="";}
   {const e=c.querySelector("#tAssume"); if(e) e.innerHTML="";}

@@ -175,10 +175,12 @@ const MODEL_SECTIONS = [
        `A monthly profile exists for every market and nothing consumes it. The
         whole model is a single design day, so a February network and a July one
         are the same network.`],
-      [`There is no reliability`,
-       `Turn times are minimums, not planned buffers, and nothing models delay
-        propagating down a tail. Utilisation is therefore free: packing the day
-        harder costs nothing here and costs a great deal in reality.`]
+      [`Delays come one flight at a time`,
+       `The Delays tab gives each flight its own bad luck. Real bad days are
+        shared: a storm holds a whole hub. Nothing is cancelled, no spare aircraft
+        steps in, no turn is hurried and no flight waits for a connection. Being
+        on time earns no revenue here either, so the money pages show what a
+        buffer costs and never what it is worth.`]
     ]
   },
   {
@@ -229,8 +231,35 @@ const MODEL_SECTIONS = [
          Gates are assigned from the ground periods in the rotations, so the count
          is the real requirement.`,
         `On the Board, a flight's status comes from the current time at that
-         airport. Simulate irregular ops adds a fixed pattern of delays to the
-         display. It is off by default and the schedule underneath stays the same.`]
+         airport. Show an ordinary day's delays puts one day from the Delays tab
+         on the board, and names the airport a late aircraft came from. It is off
+         by default and the schedule underneath stays the same.`]
+  },
+  {
+    id: "delays", page: true, h: "How delays are worked out",
+    p: [`Every aircraft flies its rotation ${REL_DAYS} days in a row. Each flight gets a
+         delay of its own, drawn from a curve fitted to US government figures for
+         January to October 2026 (BTS, all reporting airlines). An aircraft that
+         lands late leaves late again, unless its time on the ground covers it.
+         That is the knock-on, and it comes from your turns rather than from the
+         figures. The same airline always gets the same ${REL_DAYS} days.`,
+        `Late means 15 minutes or more, as the DOT counts it. A connection is
+         missed when fewer than ${REL_DOORS} minutes are left between the two aircraft.
+         The ${REL_DOORS} is judgement.`,
+        `The government figures say nothing about delays under 15 minutes. The planner
+         assumes half of all flights would land six minutes early or more if
+         nothing was handed to them. That guess matters: the example airline is 74%
+         on time with it, and between 68% and 75% across the guesses tried. What a
+         buffer gains you depends on it too, and is larger when flights are rarely
+         early.`,
+        `A turn buffer adds minutes to every turn on top of the least the type needs.
+         The builder plans with both, so some aircraft fit fewer flights and you
+         need more of them. The ten checks still hold each turn to the least.
+         Ownership is the daily cost of the aircraft needed, spares included. Result
+         is the change in the whole airline's operating result: that ownership, and
+         flights that sell differently at their new times. A rebuild re-times much
+         of the day, which can move the result by tens of thousands of dollars on
+         its own, so read the trend down the column rather than any one row.`]
   },
   {
     id: "roles", page: true, h: "What a station's role changes",
@@ -337,6 +366,8 @@ const MODEL_SECTIONS = [
         `Aircraft type names are used descriptively and the manufacturers have no
          involvement in this. Cabin regulations cited are 14 CFR 25.807, 25.813
          and 121.391.`,
+        `Delay data: US DOT Bureau of Transportation Statistics, Airline On-Time
+         Statistics and Delay Causes, January to October 2026.`,
         `Display type: Barlow Condensed by Jeremy Tribby, under the SIL Open Font
          License, served from this site.`]
   }

@@ -2,15 +2,8 @@
 let boardAp="PHL", boardTick=null;
 function nowAt(ap){ const d=new Date();
   return mod(d.getUTCHours()*60+d.getUTCMinutes()+off(ap),1440); }
-function delayOf(f){                       // deterministic, opt-in
-  if(!$("#bIrr").checked) return 0;
-  const h=(f.fn*2654435761 ^ f.dep*40503)>>>0;
-  const r=h%100;
-  if(r<62) return 0;
-  if(r<86) return 5+(h>>7)%20;
-  if(r<96) return 25+(h>>11)%40;
-  return 65+(h>>13)%55;
-}
+const NO_DELAY = {late: 0, why: ""};
+const delayOf = f => $("#bIrr").checked ? dayDelay(f) : NO_DELAY;   // opt-in
 function statusDep(t,now,del){
   const d=mod(t+del-now,1440);
   if(del>=15 && d>2) return ["late","Delayed "+hhmm(t+del)];
@@ -54,7 +47,7 @@ function drawBoard(){
     const head=`<div class="fhead"><h3>${title}</h3><span class="clk">${ap} · ${hhmm(now)}</span></div>`;
     if(!rows.length) return `<div class="fids-inner">${head}<div class="empty">No movements.</div></div>`;
     const body=rows.map(f=>{
-      const t=isDep?f.dep:f.arr, del=delayOf(f);
+      const t=isDep?f.dep:f.arr, {late:del, why}=delayOf(f);
       const [cls,txt]=isDep?statusDep(t,now,del):statusArr(t,now,del);
       const other=isDep?f.d:f.o, oa=AP[other];
       return `<tr><td class="t">${hhmm(t)}${del?`<div class="sub" style="color:#FF7A6B">${hhmm(t+del)}</div>`:""}</td>`
@@ -63,7 +56,7 @@ function drawBoard(){
         +`<div class="sub">${esc(oa?oa[0]:"")}</div></td>`
         +`<td class="gate">${isDep?f.gDep:f.gArr||"—"}</td>`
         +`<td>${f.t}<div class="sub">${SPEC[f.t].seats} seats</div></td>`
-        +`<td class="st ${cls}">${esc(txt)}${f.dow<7?`<div class="sub">${f.dow} days/wk</div>`:""}</td></tr>`;
+        +`<td class="st ${cls}">${esc(txt)}${why?`<div class="sub">${esc(why)}</div>`:""}${f.dow<7?`<div class="sub">${f.dow} days/wk</div>`:""}</td></tr>`;
     }).join("");
     return head+`<div class="fscroll"><table><thead><tr><th>Time</th><th>Flight</th>`
       +`<th>${isDep?"Destination":"Origin"}</th><th>Gate</th><th>Aircraft</th><th>Status</th></tr></thead>`

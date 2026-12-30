@@ -45,6 +45,10 @@ const GLOSSARY = [
          + "crew, as distinct from rotations, which is what the schedule asks for."],
   ["Turn time", "The minimum ground time between an arrival and the next departure of the same "
               + "aircraft. A planning minimum, not a target."],
+  ["Turn buffer", "Minutes planned on top of the turn time so a late aircraft can catch up. More "
+                + "of it means fewer late flights and more aircraft. Set on the Delays tab."],
+  ["Knock-on delay", "Lateness a flight is handed by the aircraft's flight before, rather than "
+                   + "anything that went wrong with the flight itself."],
   ["Block time", "Gate to gate, including taxi. Not the time in the air. What crews are paid "
                 + "for and what utilisation is measured in."],
   ["Utilisation", "Block hours per aircraft per day. Raise it and you need fewer aircraft; "

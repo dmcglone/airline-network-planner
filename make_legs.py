@@ -45,6 +45,7 @@ for i, a in enumerate(STA):
                 legs.pop(ka, None); legs.pop(kb, None)
             rebal += 1
 
-(ROOT/"legs.json").write_text(json.dumps({"legs": legs, "weekly": weekly, "fixes": [], "recon": []}))
+(ROOT/"legs.json").write_text(json.dumps({"legs": legs, "weekly": weekly, "fixes": [], "recon": [],
+                                           "buffer": state.get("buffer", 0)}))
 print(f"legs.json: {len(legs)} directed leg groups from {len(state['routes'])} routes, "
       f"{rebal} station pairs rebalanced, {sum(legs.values())} daily legs")

@@ -74,7 +74,7 @@ def red_window(a,b,blkm):
 def hhmm(m):
     d,m=divmod(int(round(m)),1440); return f"{m//60:02d}:{m%60:02d}",d
 
-D=json.load(open('legs.json'))
+D=json.load(open('legs.json')); BUFFER=D.get('buffer',0)   # extra minutes on every turn, plannedTurn() in the JS
 # Every airport the network touches needs its real UTC offset. A missing one used to fall
 # back to 0 in silence, so a Python with no time zone data put every airport on UTC and
 # built a different airline (366 rotations against the JS engine's 365) with no error.
@@ -154,7 +154,7 @@ lines=[]
 EPS=1e-6
 SLOT=defaultdict(int)   # departures already scheduled at each outstation local minute
 for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
-    spec=FLEET[T]; banks=BANKS[ROLE[B]]; turn=spec['turn']
+    spec=FLEET[T]; banks=BANKS[ROLE[B]]; turn=spec['turn']+BUFFER
     rem=sorted(turns[(B,T)], key=lambda d:-(block(B,d,T)+block(d,B,T)))
     li=0; empty=0
     while rem:
@@ -327,7 +327,7 @@ def span_of(fl): return fl[-1][3]-fl[0][2]
 merged=0; absorbed=[]
 for S in sorted([l for l in lines if l['block']<0.45*TGT[l['type']]*60], key=lambda z:z['block']):
     if S.get('gone') or not at_base(S): continue
-    B,T=S['base'],S['type']; turn=FLEET[T]['turn']
+    B,T=S['base'],S['type']; turn=FLEET[T]['turn']+BUFFER
     s0,s1=S['flights'][0][2], S['flights'][-1][3]
     host=None
     for H in lines:

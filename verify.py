@@ -6,6 +6,7 @@ the split changed behaviour — find the cause; never edit the expectation.
 """
 from playwright.sync_api import sync_playwright
 import pathlib, sys, json, threading, functools
+import reliability
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 # These came off a schedule known to be sound. If one moves, behaviour changed:
@@ -512,6 +513,72 @@ SEEN = """() => ({brand: state.brand, routes: JSON.stringify(state.routes), n: s
     band: ($('#missionCard').innerText || '').replace(/\\s+/g, ' '), back: !!$('#missionCard [data-backown]'),
     beat: ($('#missionCard .beat') || {className: ''}).className, welcome: !$('#welcome').hidden})"""
 
+# Each aircraft's day as reliability.py wants it, and what the page made of it.
+DELAYS = """() => { const by = new Map(), R = relOf(M); for(const f of M.flights){ if(!by.has(f.line)) by.set(f.line, []); by.get(f.line).push(f); }
+    return {lines: M.rots.map(r => by.get(r.id).sort((a, b) => a.depX - b.depX).map(f => [f.depX, f.blkMin, SPEC[r.t].turn])),
+      page: {onTime: R.onTime, passed: R.passed, tight: R.tight}, own: REL_OWN, us: REL_US}; }"""
+# The timetable, the checks and how much each daytime turn has over its least.
+TURNS = """() => { const R = relOf(M), over = []; for(const t of R.tails) for(let i = t.at + 1; i < t.at + t.n; i++) over.push(R.run.slack[i]);
+    return {least: Math.min(...over), fails: failCount(), tails: M.totals.tails, onTime: R.onTime, buffer: state.buffer,
+      days: M.flights.map(x => [x.fn, x.o, x.d, x.t, x.dep, x.line].join()).join('|')}; }"""
+
+def check_delays(b, page_url):
+    """The delay model, flown again in Python, and the turn buffer.
+
+    Delays are read off the schedule, so nothing on the page may move because of
+    them. The buffer does move it, and has to reach the engine, pass every check,
+    last through a reload and come off with one Undo."""
+    out = []; sp = b.new_page(viewport={"width":1280,"height":1000}); sp.set_default_timeout(15000)
+    errs = []; sp.on("pageerror", lambda e: errs.append(str(e)))
+    ready = lambda: (sp.wait_for_function("()=>typeof demandSettled !== 'undefined' && demandSettled && econReady()"), sp.wait_for_timeout(300))
+    tried = lambda: sp.wait_for_function("()=>{ const s = $('#bufSays'); return s && !/Rebuilding/.test(s.textContent); }")
+    try:
+        sp.goto(page_url); ready(); sp.evaluate("()=>{ startAirline('__example'); dismissHint(true); }"); ready()
+        was = sp.evaluate("()=>[M.flights.map(f => [f.id, f.depX, f.blkMin, f.gDep].join()).join('|'), JSON.stringify(headline()), JSON.stringify(state)]")
+        d = sp.evaluate(DELAYS); mu, s = reliability.fit(); mine = reliability.fly(d["lines"], d["own"]["mu"], d["own"]["s"])
+        us = [reliability.ON_TIME/(reliability.OPS - reliability.CANCELLED - reliability.DIVERTED), reliability.MINUTES["late aircraft"]/sum(reliability.MINUTES.values())]
+        good = all(abs(mine[k] - d["page"][k]) < 1e-9 for k in mine) and abs(mu - d["own"]["mu"]) < 6e-5 and abs(s - d["own"]["s"]) < 6e-5 \
+            and [d["own"]["early"], d["own"]["cap"]] == [reliability.EARLY, reliability.CAP] and all(abs(x - y) < 6e-5 for x, y in zip(us, [d["us"]["onTime"], d["us"]["passed"]]))
+        out.append(("delays, flown twice", good, f"{mine['onTime']:.1%} on time in JS and in Python, on the curve the BTS figures give" if good else json.dumps([mine, d["page"], mu, s, d["own"], us])))
+        # With no bad luck nothing is late, and none of this touches the schedule.
+        calm = sp.evaluate("()=>{ const R = relSummary(flyDays(M, {mu: -50, s: 0, early: 0, cap: 480})); return [R.onTime, R.passed]; }")
+        sp.evaluate("()=>goTab('delays')"); tried(); sp.wait_for_function("()=>/connecting passengers/.test($('.dl-kpis').textContent)")
+        now = sp.evaluate("()=>[M.flights.map(f => [f.id, f.depX, f.blkMin, f.gDep].join()).join('|'), JSON.stringify(headline()), JSON.stringify(state)]")
+        good = calm == [1, 0] and now == was
+        out.append(("delays only read", good, "a calm day is all on time, and trying five buffers moved nothing" if good else json.dumps([calm, [x == y for x, y in zip(now, was)]])))
+        # What the table says a buffer costs has to be what the headline then shows.
+        result = "()=>{ const E = econOf(M); return Math.round(E.rev.stats.rev - E.cost.totals.allocated); }"
+        op0 = sp.evaluate(result); told = sp.evaluate("()=>[Math.round(bufferTrial(10).op - bufferTrial(0).op), $('[data-bufrow=\"10\"]').cells[5].textContent]")
+        a = sp.evaluate(TURNS); sp.click("[data-buffer='10']"); ready(); tried(); z = sp.evaluate(TURNS); op1 = sp.evaluate(result); sp.reload(); ready(); k = sp.evaluate(TURNS)
+        sp.evaluate("()=>{ goTab('delays'); }"); tried(); sp.click("[data-buffer='0']"); ready(); u = sp.evaluate(TURNS); sp.evaluate("()=>doUndo()"); ready(); v = sp.evaluate(TURNS)
+        good = z["least"] > 9.999 and z["buffer"] == 10 and not z["fails"] and z["tails"] > a["tails"] and z["onTime"] > a["onTime"] + .02 and k == z == v and u == a and u["buffer"] is None
+        out.append(("turn buffer", good, f"10 minutes on every turn: {a['tails']} to {z['tails']} aircraft, {a['onTime']:.0%} to {z['onTime']:.0%} on time, kept and undone" if good
+            else json.dumps([k == z, v == z, u == a] + [{q: x[q] for q in ("least", "fails", "tails", "onTime", "buffer")} for x in (a, z, k, u, v)])))
+        good = abs(op1 - op0 - told[0]) <= 1 and told[0] < 0 and told[1] == f"−${-told[0]/1000:.0f}k"
+        out.append(("a buffer's price", good, f"the table says {told[1]} a day, and so does the headline once it is used" if good else json.dumps([op0, op1, told])))
+        r = sp.evaluate("""()=>[1e15, -5, 'x', 7.4, {}].map(v => { const st = JSON.parse(plainState()); st.buffer = v; cleanState(st); return st.buffer; })""")
+        out.append(("a buffer from outside", r == [60, 0, 0, 7, 0], "held between 0 and 60 whole minutes" if r == [60, 0, 0, 7, 0] else json.dumps(r)))
+        # The Board blames an aircraft only when its flight before was late.
+        r = sp.evaluate("""()=>{ const bad = [], R = relOf(M), at = new Map(R.run.F.map((f, i) => [f.id, i])), d = relMidDay(R); let late = 0, why = 0;
+          $('#bIrr').checked = false; const off = M.flights.some(f => delayOf(f).late); $('#bIrr').checked = true;
+          for(const f of M.flights){ const x = delayOf(f); if(x.late >= 15) late++; if(!x.why) continue; why++;
+            const i = at.get(f.id), t = R.tails.find(t => i >= t.at && i < t.at + t.n), p = i > t.at ? i - 1 : t.at + t.n - 1, day = i > t.at ? d : d - 1;
+            if(!x.why.endsWith(R.run.F[p].o) || R.run.F[p].d !== f.o || !(R.run.late[day*R.run.n + p] >= R.run.got[d*R.run.n + i])) bad.push(f.fn); }
+          boardAp = STA[0]; goTab('board'); const seen = /aircraft late from/i.test($('#fidsDep').textContent + $('#fidsArr').textContent); $('#bIrr').checked = false; drawBoard();
+          return {bad, late, why, off, seen}; }""")
+        good = not r["bad"] and not r["off"] and r["seen"] and r["late"] > 100 and r["why"] > 50
+        out.append(("delays on the Board", good, f"{r['late']} late flights on the day shown, {r['why']} blamed on the right aircraft" if good else json.dumps(r)))
+        said = sp.evaluate("""async ()=>{ const out = [], look = async n => { goTab('delays'); const t0 = Date.now();
+            while(M.flights.length && /Rebuilding/.test($('#bufSays').textContent) && Date.now() - t0 < 9000) await new Promise(r => setTimeout(r, 50));
+            const t = $('#delaysHost').textContent; if(t.length < 40 || /NaN|undefined|Infinity|Rebuilding/.test(t)) out.push(n + ': ' + t.slice(0, 120)); };
+          for(const s of STARTERS){ startAirline(s.id); await look(s.id); }
+          state.routes = state.routes.slice(0, 1); commitNow('one route'); await look('one route'); state.routes = []; commitNow('no routes'); await look('no routes'); return out; }""")
+        out.append(("delays, small airlines", not said, "both starters, one route and none at all" if not said else "; ".join(said)))
+    except Exception as e:
+        out.append(("delays", False, "threw: " + str(e).splitlines()[0][:200]))
+    if errs: out.append(("page errors", False, str(errs[:2])))
+    sp.close(); return out
+
 def check_links(b, page_url):
     """Opening a link must not cost anybody their airline, and a score to beat
     must not give the answer away.
@@ -701,6 +768,7 @@ def main():
         starter_report = check_starters(pg)
         shared_report = check_untrusted(b, pg, page_url)
         links_report = check_links(b, page_url)
+        delays_report = check_delays(b, page_url)
         drawings_report = check_drawings(b, page_url) + check_flight(b, page_url) + check_cabin(p, page_url)
         b.close()
     srv.shutdown()
@@ -735,6 +803,11 @@ def main():
 
     print("\nopening a link (nobody's own airline may be lost):")
     for name, good, note in links_report:
+        ok &= good
+        print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
+
+    print("\ndelays (read off the schedule, and flown again in Python):")
+    for name, good, note in delays_report:
         ok &= good
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
 

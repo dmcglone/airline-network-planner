@@ -22,6 +22,7 @@ function scheduleEcon(){
     drawKpis();
     fillRouteMoney();
     if(typeof readoutAfterEcon === "function") readoutAfterEcon();
+    if(tab === "delays" && $(".dl-kpis")) $(".dl-kpis").innerHTML = delayKpis(relOf(M));   // connections need the passengers
   }, 60);
 }
 

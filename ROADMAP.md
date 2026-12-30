@@ -10,6 +10,7 @@ acceptance metrics and the ten checks cannot move because of anything in the
 financial layer. Items 2, 3, 4 and 7 below stay inside that layer and inherit
 the guarantee. Items 1, 5 and 6 touch the engine or add a check, so each one
 needs `verify.py` green and Python↔JS parity re-confirmed before it ships.
+Item 14 ranks what is left against what two rival games do.
 
 **What this is not going to become.** No solver that returns the network. The
 suggestion engine proposing candidates a human accepts or rejects is the right
@@ -21,25 +22,48 @@ having; duty-rule modelling would not.
 
 ## 1. Reliability mode
 
-Monte Carlo delay propagation over the finished rotations. Sample a departure
-delay per flight, propagate it down the tail through the turn times, and report
-on-time performance, misconnected passengers, and which rotations are fragile.
+**Built**, December 2026, the small version. The Delays tab flies the finished
+schedule 200 ordinary days in a row (`src/reliability.js`, mirrored by
+`reliability.py`). Each flight gets a delay of its own, and a late aircraft
+passes on whatever its next turn cannot absorb.
 
-**Why.** Late-arriving aircraft is roughly 39% of all delay minutes for US
-reporting carriers, precisely because schedules built to maximise asset
-utilisation carry no buffer to absorb fluctuation. The model currently treats
-11.0 utilisation hours as free. This is the item that makes packing the day
-harder cost something, which is the tension the tool is missing.
+- **What it shows.** Flights on time and the share of late minutes that is
+  knock-on, both beside the US figure; tight turns; connecting passengers who
+  miss; on time by hour of departure; and the eight aircraft that run latest,
+  turn by turn. The Board can show one of the 200 days and names the airport a
+  late aircraft came from. That replaced a made-up pattern of delays.
+- **What it can change.** A turn buffer (`state.buffer`, 0 to 60 minutes): extra
+  ground time on every turn. The page rebuilds the schedule at 0, 5, 10, 15 and
+  20 minutes and prints what each costs in aircraft, gates and ownership. The
+  engine plans with it in both languages. The checks still hold each turn to the
+  type's own least, and with no buffer no metric moves.
+- **What the example network gives.** 74% on time against 77% for US airlines,
+  and 59% of late minutes knock-on against 41%, because 979 of its 1,285 daytime
+  turns have under five minutes to spare. Ten minutes a turn reaches 77% and
+  needs 405 aircraft, with 400 on the roster. Fifteen reaches 79% and needs 411.
+- **What it costs.** Ten minutes takes about $175k a day off the operating
+  result. Only $38k of that is ownership; the rest is flights that sell worse at
+  their new times. The figure is rough, because each step is a rebuild and the
+  day reshuffles: of the 14 steps tried from 6 to 30 minutes, 13 cost $94k to
+  $281k and one, 17 minutes, cost nothing. The page shows ownership and result side by side
+  for that reason.
 
-**Where.** New `src/reliability.js` reading `M.rots` and `M.flights`, mirrored by
-`reliability.py`. The rotation chains and exact turn times already exist; nothing
-new needs to be derived from the network.
+**Where the numbers come from.** Bureau of Transportation Statistics, all
+reporting carriers, January to October 2026. The curve is fitted to the delays
+that were not a late aircraft: 13.76% of flights and 9.73 minutes a flight.
+Knock-on is left out of the fit, because here it is the result.
 
-**Watch for.** Minimum turn time and planned buffer are different quantities. The
-engine schedules to the minimum; this layer measures what that costs. Do not let
-it start editing turn times.
+**What is judgement.** BTS publishes nothing on delays under 15 minutes, so how
+early flights usually land is a guess: half of them six minutes early or more.
+Across the guesses tried, the example is 68% to 75% on time, and ten minutes of
+buffer reaches 75.5% to 78%. That the example is below the US average and has
+far more knock-on delay held in every one. The exact gain from a buffer did not,
+so do not quote it as a finding.
 
-**Also closes.** The parked "wiring irregular-ops delays into the live map" item.
+**Left out.** Storms (item 14), cancellations, spare aircraft stepping in, turns
+hurried when late, flights held for connections, a buffer per base or per type,
+and delays on the live map. Being on time earns nothing in the revenue model, so
+the Economics tab shows what a buffer costs and never what it is worth.
 
 ## 2. Per-market competition
 
@@ -474,6 +498,54 @@ honest caveat: mission objectives score the network as rebuilt, so a lucky
 reshuffle counts toward a star even though the readout never credits it to an
 edit. The schedule is real either way, but a player can feel it as noise.
 
+## 14. What two rivals do, and what to take
+
+Reviewed 30 December 2026: airline.game, its compare page, wiki and forum; and
+airline-simulator.com, its feature list, release notes and public roadmap. Read
+from their public pages. Neither game was played: airline.game needs an account
+and the other is a phone app.
+
+**airline.game** is a shared world in a browser, free for a 14-day demo and then
+$6.99 to $14.99 a month. Its depth is in running an airline: real gates at more
+than 250 mapped terminals, a nose-to-tail cabin builder, heavy maintenance,
+service levels, slots and an eight-week scorecard for each route.
+**airline-simulator.com** is a phone app about growing one: deliveries, 3,080
+airports, liveries made and shared by players, achievements. It says it will not
+model delays, maintenance or competition.
+
+**Where this planner is ahead, and should stay ahead.** Free, no account, and
+nothing leaves the browser. A change rebuilds the whole network at once. Demand
+is measured by the US DOT for US markets and costs come from Form 41. Every
+suggestion is tested by a full rebuild before it is offered. Ten checks are
+worked out twice. The answer to "why" is on the page.
+
+**Take these, in this order.** Size is a judgement: small stays in one layer,
+medium adds a setting or a check, large changes the engine or needs new data.
+
+| | What they have | What to build here, and why it is better | Size |
+|---|---|---|---|
+| 1 | Delays on the departures boards (airline.game) | **Built**, item 1: where the delay started, and what removing it costs | done |
+| 2 | Nothing seen in either | **Storm at one airport.** Pick an airport and hours, hold its flights, and watch the delay spread down the aircraft: flights hit, passengers who miss, when the network is back to normal. Runs on item 1's simulation | small |
+| 3 | An eight-week scorecard per route (airline.game) | **Route card.** One place for a route's load, fares, result, connections, punctuality and the one tested change that helps it most. The figures exist; they sit in four tabs | small |
+| 4 | Community livery templates, paid extras (airline-simulator) | **A livery per aircraft type, and a link that carries only the design.** Free, no server | small |
+| 5 | Achievements (airline-simulator) | **Logbook of planning firsts** (item 13), kept in the browser | small |
+| 6 | Real gates and slots (airline.game) | **Gate caps** (item 6), with Fix proposing a retiming that has been tested. A count for each airport, without drawing terminals | medium |
+| 7 | Range that depends on seating (airline-simulator) | **Payload and range** (item 10): fewer seats fly further, shown on the map as the cabin is edited | medium |
+| 8 | Checks and hangars (airline.game) | **Maintenance nights.** Which aircraft sleep at a base long enough for a check, and which never do. Reads the schedule only | medium |
+| 9 | Meals, bags and seat fees (airline.game) | **Fares and service by route** (items 7 and 12). No measured data for what service is worth, so it has to be labelled judgement | medium |
+| 10 | Multi-stop routes (airline-simulator) | A to B to C to A. The engine builds out-and-back turns, so this is a new kind of turn in both languages | large |
+| 11 | Deliveries over time (both) | **Fleet timeline.** Needs a decision first: the roster is pinned at 400 and the planner has one design day | large |
+| 12 | Cargo (asked for on one forum, planned by the other) | Belly freight on flights that already exist. Needs a demand source nobody has looked for yet | large |
+
+Item 5, the season switch, came from neither. It stays near the top because the
+monthly demand is already in the repo.
+
+**Leave these.** Accounts, a shared economy, alliances, chat, paid tiers and
+leaderboards: they need a server and other players, and planning alone and in
+private is the point of this one. Drawn terminals for 250 airports: a large data
+job for a picture. Departure procedures and runway choice: nice on a map, no
+effect on a schedule. Boosts and waiting: this answers at once.
+
 ---
 
 ## Sequencing
@@ -489,8 +561,8 @@ regional cost basis), item 12 (calibrating the cabin multipliers), and items 2,
 is what a second version is for.
 
 
-**1, 5 and 8** are the three that most change what the tool feels like to use,
-and none of them depends on the others. **2 → 3 → 7** is a chain: competition
+**1** is built. **5 and 8** are the two left that most change what the tool feels
+like to use, and neither depends on the other. **2 → 3 → 7** is a chain: competition
 first, because time-of-day preference and pricing both work against it. **4** can
 land any time. **6** is independent and small, but it is the one that touches the
 check count, so it wants a quiet commit of its own.

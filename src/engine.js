@@ -1,4 +1,7 @@
 /* ---------- engine ---------- */
+/* The ground time the builder plans: the least the type needs, plus the airline's
+   buffer (the Delays tab). The checks hold every turn to the least. */
+const plannedTurn = t => SPEC[t].turn + (state.buffer || 0);
 function build(){
   syncTypes();
   syncFeedModes();
@@ -80,7 +83,7 @@ function build(){
   const keys=[...turns.keys()].sort((x,y)=> turns.get(y).length-turns.get(x).length || (x<y?-1:1));
   for(const key of keys){
     const [B,T]=key.split("|"); const spec=SPEC[T]; if(!spec) continue;
-    const banks=BANKS[ROLE[B]], turn=spec.turn;
+    const banks=BANKS[ROLE[B]], turn=plannedTurn(T);
     let rem=turns.get(key).slice().sort((x,y)=>(blk(B,y,T)+blk(y,B,T))-(blk(B,x,T)+blk(x,B,T)));
     let li=0, guard=0, empty=0;
     while(rem.length && guard++<4000){
@@ -238,7 +241,7 @@ function build(){
                    .sort((a,b)=>a.block-b.block);
   for(const S of stubs){
     if(S.gone) continue;
-    const B=S.base, T=S.type, turn=SPEC[T].turn;
+    const B=S.base, T=S.type, turn=plannedTurn(T);
     const s0=S.flights[0][2], s1=S.flights[S.flights.length-1][3];
     let host=null;
     for(const H of lines){

@@ -124,6 +124,7 @@ function draw(){
   if(tab==="network") drawRoutes();
   else if(tab==="schedule") drawSched();
   else if(tab==="rot") drawRot();
+  else if(tab==="delays") drawDelays();
   else if(tab==="stations") drawStations();
   else if(tab==="fleet") drawFleet();
   else if(tab==="econ") drawEcon();

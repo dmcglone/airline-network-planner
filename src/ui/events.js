@@ -173,6 +173,7 @@ document.addEventListener("click", e=>{
   if(b && b.dataset && b.dataset.gloss){ showGlossTerm(b.dataset.gloss); return; }
   if(b && b.dataset && b.dataset.explain){ showExplain(b.dataset.explain); return; }
   if(b && b.dataset && b.dataset.help){ helpSection = b.dataset.help; drawModel(); return; }
+  if(typeof delaysEvent==="function" && delaysEvent(b)) return;
   if(typeof missionsEvent==="function" && missionsEvent(b)) return;
   if(typeof welcomeEvent==="function" && welcomeEvent(b)) return;
     if(typeof stationEvent==="function" && stationEvent(b)) return;
