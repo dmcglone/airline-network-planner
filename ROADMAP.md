@@ -205,7 +205,7 @@ maintenance are departure-weighted across four, and SkyWest's 446,346 E175
 departures dominate that weighting. So the ownership basis and the operating
 basis currently describe different companies.
 
-**The decision.** Frontier's regional flying is a wholly-owned subsidiary on
+**The decision.** The example airline's regional flying is a wholly-owned subsidiary on
 separate pay scales. That is a structural choice, not a data-cleaning step, and
 it should be visible as one. Under it, the CPA margin is intercompany and washes
 out on consolidation, so nothing is added on top; the sub's own costs are the
@@ -372,7 +372,7 @@ suite is worth less than a recliner on a short hop.
 **Where those numbers came from.** Judgement. Domestic first runs roughly two and
 a half to three and a half times economy, transcon lie-flat business somewhere
 between four and eight depending on route and season, and the extra-legroom
-figure was argued from the fare table in Daniel's own spreadsheet — Premium
+figure was argued from the fare table in the cabin spreadsheet — Premium
 Economy there is two inches of pitch plus a free bag, no change fee, free
 same-day changes, Group 2 boarding and a drink, which is an unbundled-fee
 product rather than a legroom product. Every one of those is defensible and none

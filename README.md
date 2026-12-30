@@ -4,10 +4,10 @@ An airline network planning model: routes in, a flyable schedule out — aircraf
 rotations, station banks, gate requirements, and a suggestion engine that
 proposes routes rather than only reporting problems.
 
-The airline that ships with it is Frontier, a fantasy carrier with 8 bases and
-400 aircraft. That is example data, not the product: the airline's name, hubs,
-banks, curfews and fleet all live in `src/data/`, so a different network is a
-different config rather than a fork.
+It ships with an example network of 8 bases and 400 aircraft, under a
+placeholder name. That is sample data: the airline's name, hubs, banks, curfews
+and fleet all live in `src/data/`, so a different network is a different config
+rather than a fork.
 
 It is a static page. All the compute runs in the browser, so it needs no server.
 

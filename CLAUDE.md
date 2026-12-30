@@ -2,9 +2,9 @@
 
 Routes in, a flyable schedule out: rotations, station banks, gates, fleet
 requirement, unit economics, and a suggestion engine. A static page; all compute
-runs in the browser. Frontier (8 bases, 400 aircraft) is the example airline that
-ships with it, not the product. The end goal is a site where anyone plans their
-own network under their own airline's name.
+runs in the browser. The airline that ships with it (8 bases, 400 aircraft) is an
+example, not the product. The end goal is a site where anyone plans their own
+network under their own airline's name.
 
 `README.md` has the full layout, deploy setup and model notes. `ROADMAP.md` is
 the backlog and the record of what was investigated and why. Read them when the
