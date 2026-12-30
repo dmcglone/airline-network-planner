@@ -1,4 +1,4 @@
-import json,math,csv
+import json,math,csv,sys
 from collections import defaultdict
 from zoneinfo import ZoneInfo
 from datetime import datetime
@@ -37,3 +37,9 @@ for l in lines:
     for g in l['flights']: dep[g[0]]+=1; arr[g[1]]+=1
 imb=[(a,dep[a],arr[a]) for a in set(list(dep)+list(arr)) if dep[a]!=arr[a]]
 print("stations where deps != arrs:",imb if imb else "none")
+# a curfew covers departures and landings; the band is the rounding of a published minute
+shut=[(l['base'],l['type'],g[0],g[1],what,round((u+OFF[ap])%1440)) for l in lines for g in l['flights']
+      for what,ap,u in (('departs',g[0],g[2]),('lands',g[1],g[3])) if ap in D['curfew']
+      and not(D['curfew'][ap][0]-.5<=(u+OFF[ap])%1440<=D['curfew'][ap][1]+.5)]
+print("departures and landings outside a curfew:",len(shut),shut[:4])
+if errs or miss or extra or imb or shut: sys.exit(1)      # it only printed until 30 Dec 2026, so CI could not fail on it

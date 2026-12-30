@@ -52,17 +52,20 @@ function build(){
   // a small station cannot have half its flying start as a dawn push, or it loses its afternoon
   for(const d in spokeSize) RON_CAP[d]=Math.max(1, Math.round(spokeSize[d]/5));
   const SP=SPACING[state.spacing]||SPACING.balanced;
+  let ease=1;          // below 1 once a base's leftover turns have no time free at the usual spacing
   const MKT_FREQ={}, MKT={}, DAWN_N={};
   for(const [k,n] of legs){ const [o,d]=k.split("|"); const key=o+"|"+d; MKT_FREQ[key]=(MKT_FREQ[key]||0)+n; }
   const wantGap = key => SP.gap ? Math.min(SP.cap, Math.max(SP.gap, Math.floor(SP.win/Math.max(1,MKT_FREQ[key]||1)))) : 0;
   function gapOk(o,d,t){
-    const key=o+"|"+d, g=wantGap(key); if(!g) return true;
+    const key=o+"|"+d, g=wantGap(key)*ease; if(!g) return true;
     const list=MKT[key]; if(!list) return true;
     const lt=mod(loc(o,t),1440);
     for(const x of list){ const dd=Math.abs(lt-x); if(Math.min(dd,1440-dd) < g-EPS) return false; }
     return true;
   }
   const mktAdd=(o,d,t)=>{ const key=o+"|"+d; (MKT[key]=MKT[key]||[]).push(mod(loc(o,t),1440)); };
+  // a curfew covers landings as well as departures
+  const openAt=(ap,t)=>{ const c=CURFEW[ap], l=mod(loc(ap,t),1440); return !c || (l>=c[0]-EPS && l<=c[1]+EPS); };
   // a departure may only sit in the small hours if it is a genuine long red-eye
   const civilOk=(o,t,blkmin)=>{ const lt=mod(loc(o,t),1440); return (lt>=330&&lt<=1410)||blkmin>=240; };
   // assign each turn an owning base
@@ -85,11 +88,14 @@ function build(){
     const [B,T]=key.split("|"); const spec=SPEC[T]; if(!spec) continue;
     const banks=BANKS[ROLE[B]], turn=plannedTurn(T);
     let rem=turns.get(key).slice().sort((x,y)=>(blk(B,y,T)+blk(y,B,T))-(blk(B,x,T)+blk(x,B,T)));
-    let li=0, guard=0, empty=0;
+    let li=0, guard=0, empty=0; ease=1;
     while(rem.length && guard++<4000){
       li++; const stag=(li%8)*6; let startbank=banks[(li-1)%3];
       let night=null, isFeed=false, isRed=false;
       const dur0=blk(B,rem[0],T)+turn+blk(rem[0],B,T);
+      // With a curfew the day has an end. If the longest turn would be home less
+      // than an hour before it, this aircraft starts at the first bank instead.
+      if(CURFEW[B] && utc(B,startbank)+stag+dur0+60 > utc(B,CURFEW[B][1])) startbank=banks[0];
       const roomy = d => !NIGHT_PAIR.has(B+"|"+d) && (RON_COUNT[d]||0) < (RON_CAP[d]||1);
       const rj = state.redeye ? rem.findIndex(d=>{ const k=B+"|"+d;
         return (REDEYE_IN.has(k)||REDEYE_OUT.has(k)) && !RED_USED.has(k) && !NIGHT_PAIR.has(k); }) : -1;
@@ -115,8 +121,9 @@ function build(){
           const W=redeyeWindow(night,B,bo)||RED_DEP;
           let bst=null;
           for(let m=W[0];m<=W[1];m+=5){
-            if(CURFEW[night] && (m<CURFEW[night][0]||m>CURFEW[night][1])) continue;
-            const dX=utc(night,m)-1440, pen=Math.abs(mod(loc(B,dX+bo),1440)-RED_ARR);
+            const dX=utc(night,m)-1440;
+            if(!openAt(night,dX) || !openAt(B,dX+bo)) continue;
+            const pen=Math.abs(mod(loc(B,dX+bo),1440)-RED_ARR);
             if(!bst||pen<bst[0]) bst=[pen,dX];
           }
           depX = bst ? bst[1] : utc(night,W[0])-1440;
@@ -134,10 +141,12 @@ function build(){
           const fb=banks.find(bk=>utc(B,bk) >= depX+bo+MCT-EPS);
           startbank = fb!==undefined ? fb : banks[0];
         } else {
-          const hi_m=CURFEW[night]?Math.min(480,CURFEW[night][1]):480;
+          // never before lo_m: a curfew that lifts after 08:00 left no minute to try, and the build threw
+          const hi_m=CURFEW[night]?Math.max(lo_m,Math.min(480,CURFEW[night][1])):480;
           for(let m=lo_m;m<=hi_m;m+=5){ const dX=utc(night,m); const pen=Math.abs(loc(B,dX+bo)-(startbank-30));
             if(!best||pen<best[0]) best=[pen,dX]; }
           depX=best[1];
+          if(CURFEW[B]) depX=Math.max(depX, utc(B,CURFEW[B][0])-bo);
         }
         { let n2=0; while(!gapOk(night,B,depX) && n2<90){ depX+=5; n2++; } }
         while(((SLOT.get(slk=night+"|"+mod(Math.round(loc(night,depX)),1440)))||0)>=2 &&
@@ -149,6 +158,8 @@ function build(){
         flights.push([night,B,depX,arrB,bo]); block+=bo+bi;
         t=arrB+turn; latest=depX+1440-bi-turn-15;
         if(CURFEW[B]) latest=Math.min(latest, utc(B,CURFEW[B][1]));
+        // and be on the ground there before its curfew. A red-eye lands the next morning.
+        if(CURFEW[night] && !(isRed && REDEYE_OUT.has(B+"|"+night))) latest=Math.min(latest, utc(night,CURFEW[night][1])-bi);
       } else { t=utc(B,startbank)+stag; latest=t+1440-turn; }
       while(rem.length){
         let pick=null;
@@ -168,14 +179,12 @@ function build(){
           { let n2=0;
             while((!gapOk(B,d,dep) || !gapOk(d,B,dep+out+turn) ||
                    !civilOk(B,dep,out) || !civilOk(d,dep+out+turn,back)) && n2<90){ dep+=5; n2++; } }
-          if(CURFEW[B]){ const l=mod(loc(B,dep),1440); if(l<CURFEW[B][0]-EPS||l>CURFEW[B][1]+EPS) continue; }
-          // The far end's curfew as well: the turn must land at it and leave it in
-          // its hours. Only the base's was checked, so a LAS aircraft could turn at
-          // SJC and leave at 23:15 once a rebuild re-timed its day.
-          if(CURFEW[d]){ const a=mod(loc(d,dep+out),1440), l=mod(loc(d,dep+out+turn),1440);
-            if(a<CURFEW[d][0]-EPS||a>CURFEW[d][1]+EPS||l<CURFEW[d][0]-EPS||l>CURFEW[d][1]+EPS) continue; }
-          if(!civilOk(B,dep,out)||!civilOk(d,dep+out+turn,back)) continue;   // never strand a short flight at night
           const fin=dep+out+turn+back;
+          // All four ends of the turn keep both airports' hours. The far end was not
+          // checked until 28 Oct 2026, nor the landing back at base until 30 Dec 2026:
+          // 11 of SJC's own aircraft came home after 23:00, the last at 01:46.
+          if(!openAt(B,dep)||!openAt(d,dep+out)||!openAt(d,dep+out+turn)||!openAt(B,fin)) continue;
+          if(!civilOk(B,dep,out)||!civilOk(d,dep+out+turn,back)) continue;   // never strand a short flight at night
           if(fin+turn > latest+EPS) continue;
           if(block+out+back > spec.util*60+90) continue;
           if(!pick || out+back>pick.v) pick={i,v:out+back,dep,out,back,fin};
@@ -197,7 +206,7 @@ function build(){
           const W=redeyeWindow(B,night,bi)||RED_DEP;
           let hi=W[1]; if(CURFEW[B]) hi=Math.min(hi,CURFEW[B][1]);
           const want=[]; for(let m=W[0];m<=hi;m+=5) want.push(utc(B,m));
-          const ok=want.filter(x=>x>=t-EPS&&x<=latest+EPS);
+          const ok=want.filter(x=>x>=t-EPS&&x<=latest+EPS&&openAt(night,x+bi));
           dep = ok.length ? ok.reduce((a,b)=>Math.abs(mod(loc(night,b+bi),1440)-RED_ARR)<Math.abs(mod(loc(night,a+bi),1440)-RED_ARR)?b:a)
                           : Math.max(t, Math.min.apply(null,want));
         }
@@ -205,15 +214,14 @@ function build(){
         dep=Math.max(dep,t);
         if(!gapOk(B,night,dep)){                       // keep the evening push clear of its market
           const okAt = x => gapOk(B,night,x) && x>=t-EPS && x<=latest+EPS && civilOk(B,x,bi) &&
-            !(CURFEW[B] && (mod(loc(B,x),1440)<CURFEW[B][0]-EPS || mod(loc(B,x),1440)>CURFEW[B][1]+EPS));
+            openAt(B,x) && openAt(night,x+bi);
           let alt=null;
           for(let step=1;step<=97 && alt===null;step++){
             if(okAt(dep+step*5)) alt=dep+step*5; else if(okAt(dep-step*5)) alt=dep-step*5; }
           if(alt!==null) dep=alt;
         }
         if(!civilOk(B,dep,bi)){
-          const okC = x => civilOk(B,x,bi) && x>=t-EPS && x<=latest+EPS &&
-            !(CURFEW[B] && (mod(loc(B,x),1440)<CURFEW[B][0]-EPS || mod(loc(B,x),1440)>CURFEW[B][1]+EPS));
+          const okC = x => civilOk(B,x,bi) && x>=t-EPS && x<=latest+EPS && openAt(B,x) && openAt(night,x+bi);
           let alt=null;
           for(let step=1;step<=145 && alt===null;step++){
             if(okC(dep-step*5)) alt=dep-step*5; else if(okC(dep+step*5)) alt=dep+step*5; }
@@ -224,12 +232,13 @@ function build(){
       }
       // A day nothing fits in means these markets have no departure time left. The
       // bank and the stagger come round again every 24 days and nothing else has
-      // moved, so after 24 empty ones the rest cannot be flown. They stay in the
-      // legs, and the first check counts them. Until 30 Dec 2026 an aircraft with
-      // no flights went on from here and the build threw: 30 A320s a day on
-      // AUS-LAS was enough.
+      // moved, so after 24 empty ones nothing left fits at the usual spacing. The
+      // spacing gives way before a flight does: it halves, then halves again. What
+      // still has no time cannot be flown. It stays in the legs, and the first
+      // check counts it. Until 30 Dec 2026 an aircraft with no flights went on from
+      // here and the build threw: 30 A320s a day on AUS-LAS was enough.
       if(flights.length){ empty=0; lines.push({base:B,type:T,ron:night,flights,block}); }
-      else if(++empty>=24) break;
+      else if(++empty>=24){ if(ease<=0.25) break; ease/=2; empty=0; }
     }
   }
   // ---- consolidation: fold stub rotations into gaps in other rotations of the same base and gauge ----
@@ -337,8 +346,9 @@ function assemble(legs,lines,rebal,dowOf,FED,FEED_PAIR,merged){
   }
   for(const [k,n] of legs){ const [o,d,t]=k.split("|");
     if(dist(o,d) > SPEC[t].rng) rangeBad.push({o,d,t,nm:dist(o,d),rng:SPEC[t].rng}); }
-  let curfew=0;
-  for(const f of flights) if(CURFEW[f.o] && (f.dep<CURFEW[f.o][0]||f.dep>CURFEW[f.o][1])) curfew++;
+  let curfew=0;                    // departures and landings, each counted
+  for(const f of flights) for(const [ap,m] of [[f.o,f.dep],[f.d,f.arr]])
+    if(CURFEW[ap] && (m<CURFEW[ap][0]||m>CURFEW[ap][1])) curfew++;
   const dep={},arr={};
   for(const [k,n] of legs){ const [o,d]=k.split("|"); dep[o]=(dep[o]||0)+n; arr[d]=(arr[d]||0)+n; }
   const imb=Object.keys(Object.assign({},dep,arr)).filter(a=>(dep[a]||0)!==(arr[a]||0)).length;

@@ -16,9 +16,9 @@ function drawChecks(){
     // The label named SJC and its hours outright, so it would have lied about any
 // other curfew. Read it from the curfew table instead.
 [(()=>{const k=Object.keys(CURFEW||{});
-   if(!k.length) return "Departure curfews respected";
+   if(!k.length) return "Airport curfews respected";
    const hh=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
-   return k.map(s=>`${s} ${hh(CURFEW[s][0])}–${hh(CURFEW[s][1])}`).join(", ")+" curfew respected";
+   return k.map(s=>`${s} ${hh(CURFEW[s][0])}–${hh(CURFEW[s][1])}`).join(", ")+" curfew respected, departures and landings";
  })(),c.curfew,"violations"],
     ["No leg exceeds its aircraft's range",c.rangeBad.length,"legs over range"]];
   let h=rows.map(([t,n,u])=>`<div class="checkrow"><span class="t">${esc(t)}</span>`
@@ -29,10 +29,12 @@ function drawChecks(){
     + (c.rangeBad.length>12?` and ${c.rangeBad.length-12} more`:"") + `. Change the gauge on the Network tab, or raise the type's range on the Fleet tab.</p>`;
   // Which flights, as for range: a count alone left nothing to act on. The same
   // test the engine and validate.js count with.
-  const late = M.flights.filter(f => CURFEW[f.o] && (f.dep < CURFEW[f.o][0] || f.dep > CURFEW[f.o][1]));
+  const shut = (ap, m) => CURFEW[ap] && (m < CURFEW[ap][0] || m > CURFEW[ap][1]);
+  const late = M.flights.flatMap(f => [shut(f.o, f.dep) && `${f.o}–${f.d} departs ${hhmm(f.dep)} on ${esc(f.line)}`,
+    shut(f.d, f.arr) && `${f.o}–${f.d} lands ${hhmm(f.arr)} on ${esc(f.line)}`].filter(Boolean));
   if(late.length) h+=`<p class="note" style="margin-top:12px"><b>Outside a curfew:</b> `
-    + late.slice(0,12).map(f=>`${f.o}–${f.d} departs ${hhmm(f.dep)} on ${esc(f.line)}`).join("; ")
-    + (late.length>12?` and ${late.length-12} more`:"") + `. The schedule builder sets departure times, so changing the gauge `
+    + late.slice(0,12).join("; ")
+    + (late.length>12?` and ${late.length-12} more`:"") + `. The schedule builder sets the times, so changing the gauge `
     + `or frequency on one of these routes, or on the one you changed last, makes it re-time them.</p>`;
   const F=M.feedStats;
   h+=`<p class="note" style="margin-top:12px"><b>Departure spacing:</b> ${F.tight} same-market pairs depart within 40 minutes of each other; `

@@ -136,13 +136,13 @@ rather than adjusting expectations:
 | Metric | Expected |
 |---|---|
 | Fleet roster | 400 |
-| Surplus | +2 aircraft spare |
+| Surplus | 0 aircraft spare |
 | Block hours/day | 3,786 |
 | Daily ASMs | 192.6m |
-| Peak gates | 218 |
+| Peak gates | 217 |
 | Routes | 404 |
 | Daily flights | 1,650 |
-| Rotations | 365 |
+| Rotations | 367 |
 
 If one of these moves, behaviour changed. Find the cause before editing the
 expectation — these came off a schedule known to be sound.
@@ -153,12 +153,12 @@ For Python↔JS parity:
 python3 make_legs.py && python3 engine.py && python3 validate.py
 ```
 
-Both engines must produce 365 rotations with the same split by type
-(A319 129, A320 76, A321 67, E175 76, E145 17).
+Both engines must produce 367 rotations with the same split by type
+(A319 130, A320 78, A321 66, E175 76, E145 17). `validate.py` exits 1 if a
+rotation breaks a rule.
 
 `engine.py` needs time zone data. On Windows, run
-`python -m pip install tzdata` first. Without it every UTC offset falls back
-to 0 and the engine builds 366 rotations with no error.
+`python -m pip install tzdata` first. Without it the engine stops and says so.
 
 Each starting network in `src/data/starters.json` carries an `expect` block
 that `verify.py` asserts. A starter with a `mission` is also played: the start
@@ -171,8 +171,8 @@ Every required leg is flown exactly as often as required; no leg is flown that
 the network does not require; rotations are continuous in space; minimum turn
 time is respected on every ground stop; every rotation returns its aircraft to
 its start; overnight ground time is sufficient; no rotation spans more than 24
-hours; every airport departs as often as it arrives; no departure breaks a
-curfew; no leg exceeds its aircraft's range.
+hours; every airport departs as often as it arrives; no departure or landing
+breaks a curfew; no leg exceeds its aircraft's range.
 
 `src/validate.js` re-derives all ten from the finished schedule rather than
 trusting the engine's own counters, and the Checks tab shows a warning if the

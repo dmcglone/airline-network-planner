@@ -2,15 +2,17 @@
 /* Which window an overnight from a to b leaves in: the usual one (21:00 to 23:00)
    when a departure in it lands at b between 05:00 and 09:00, otherwise the
    evening one, for a long eastbound flight that would land too late from 21:00
-   (RDU–LHR leaves 17:35). null when neither lands it. blkm is the block in
-   minutes. The engine times the flight in the same window this picks. */
+   (RDU–LHR leaves 17:35). null when neither lands it. A curfew at either end
+   counts. blkm is the block in minutes. The engine times the flight in the same
+   window this picks. */
+const redArrOk = (ap,m) => m>=300 && m<=540 && !(CURFEW[ap] && (m<CURFEW[ap][0] || m>CURFEW[ap][1]));
 function redeyeWindow(a,b,blkm){
   const sh=off(b)-off(a);
   for(const w of [RED_DEP,RED_DEP_EVE])
     for(let m=w[0];m<=w[1];m+=5){
       if(CURFEW[a] && (m<CURFEW[a][0]||m>CURFEW[a][1])) continue;
       const arr=mod(m+blkm+sh,1440);
-      if(arr>=300&&arr<=540) return w;
+      if(redArrOk(b,arr)) return w;
     }
   return null;
 }
@@ -29,7 +31,7 @@ function redeyeInfo(o,d,typ){
       for(let m=w[0];m<=w[1];m+=5){
         if(CURFEW[a] && (m<CURFEW[a][0]||m>CURFEW[a][1])) continue;
         const arr=mod(m+blkm+sh,1440);
-        if(arr>=300&&arr<=540){ const pen=Math.abs(arr-RED_ARR); if(!best||pen<best.pen) best={pen,dep:m,arr}; }
+        if(redArrOk(b,arr)){ const pen=Math.abs(arr-RED_ARR); if(!best||pen<best.pen) best={pen,dep:m,arr}; }
       }
       if(best) return {ok:true,from:a,to:b,dep:best.dep,arr:Math.round(best.arr),blk:blkm/60,evening:w===RED_DEP_EVE};
     }

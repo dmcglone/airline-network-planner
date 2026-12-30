@@ -38,15 +38,16 @@ passes on whatever its next turn cannot absorb.
   engine plans with it in both languages. The checks still hold each turn to the
   type's own least, and with no buffer no metric moves.
 - **What the example network gives.** 74% on time against 77% for US airlines,
-  and 59% of late minutes knock-on against 41%, because 979 of its 1,285 daytime
+  and 59% of late minutes knock-on against 41%, because 979 of its 1,283 daytime
   turns have under five minutes to spare. Ten minutes a turn reaches 77% and
-  needs 405 aircraft, with 400 on the roster. Fifteen reaches 79% and needs 411.
-- **What it costs.** Ten minutes takes about $175k a day off the operating
-  result. Only $38k of that is ownership; the rest is flights that sell worse at
+  needs 406 aircraft, with 400 on the roster. Fifteen reaches 79% and needs 411.
+- **What it costs.** Ten minutes takes about $80k a day off the operating
+  result. Only $31k of that is ownership; the rest is flights that sell worse at
   their new times. The figure is rough, because each step is a rebuild and the
-  day reshuffles: of the 14 steps tried from 6 to 30 minutes, 13 cost $94k to
-  $281k and one, 17 minutes, cost nothing. The page shows ownership and result side by side
-  for that reason.
+  day reshuffles: of the steps from 5 to 20 minutes, 15 cost $20k to $182k and
+  one, 17 minutes, gained $15k. On the schedule before the curfew change below, ten
+  minutes cost $175k. The page shows ownership and result side by side for that
+  reason.
 
 **Where the numbers come from.** Bureau of Transportation Statistics, all
 reporting carriers, January to October 2026. The curve is fitted to the delays
@@ -70,8 +71,8 @@ on the flight card. The Board shows the same day. It is a what-if held in the
 page, so nothing about it is saved, shared or undone.
 
 What it says about the example network: three hours shut at PIT from 16:00 holds
-47 flights and makes 122 late, 75 of them through an aircraft the storm had
-delayed. All but two of the 122 touch PIT. Aircraft work out and back from their
+46 flights and makes 109 late, 63 of them through an aircraft the storm had
+delayed. All but two of the 109 touch PIT. Aircraft work out and back from their
 base, so a storm stays with the aircraft that serve it. Multi-stop routes would
 spread it.
 
@@ -594,6 +595,33 @@ route-level findings when it lands.
 
 **10** is built, both halves, with cabin revenue first as planned. What is left
 of it is small: payload-range, and `f41Peers` once item 9 lands.
+
+## Decided: a curfew covers landings
+
+30 December 2026. SJC is shut from 23:00 to 06:00, and the engine held only
+departures to that. Eleven of SJC's own aircraft landed between 23:15 and 01:46
+on the example network, and the check passed because it counted departures too.
+
+**Decision.** Hold the landings, in both engines, and count them in the check.
+The other two choices were to count them and move nothing, which opens the
+example on a failed check nobody can edit away, and to keep departures only,
+which leaves the planner saying something untrue about SJC.
+
+**What it costs.** Two more aircraft, both of the spares: 367 flying and 400
+needed of 400. About $100k a day off the operating result, $2.63M to $2.53M.
+Gates go from 218 to 217. By type the example is now short one A319 and two
+A320s, where it was short one A321.
+
+**What it took.** Skipping turns that land late was not enough. It needed 368
+aircraft (401 with spares) and left one BOS round trip unflown, because 12 and a
+half hours out and back has to leave by about 10:30 and the other BOS departures
+filled that window. So an aircraft starts at the first bank when its longest turn
+would otherwise be home less than an hour before the curfew, and the spacing rule
+halves, twice at most, before a flight is dropped. Of 723 builds with other start
+orders, five got down to 366 and none below. The one measured earned less.
+
+**Found on the way.** An airport whose curfew lifts after 08:00 stopped the build.
+Only a file could hold one, since curfews have no control yet.
 
 ## Known limitation: the schedule reshuffles
 

@@ -55,8 +55,9 @@ The parity tools read `lines.json`, so run `make_legs.py` and `engine.py` first.
    explaining it, like the A320E retirement note already there.
 5. **`verify.py` is the source of truth for the metrics**, not any document.
    Older notes say 366 tails, +1 surplus, 213 gates; the A320E retirement moved
-   those to 365, +2, 211, and counting gates exactly (October 2026) moved 211
-   to 218.
+   those to 365, +2, 211, counting gates exactly (October 2026) moved 211 to
+   218, and holding landings to the SJC curfew (December 2026) made it 367, 0,
+   217.
 6. **The airline is configuration.** Name, wordmark, hubs, banks, curfews, feed
    modes, spacing, red-eye seeds, fleet and roster live in `src/data/*.json`.
    Nothing airline-specific goes in `src/*.js`.
@@ -87,8 +88,9 @@ The parity tools read `lines.json`, so run `make_legs.py` and `engine.py` first.
 - A turn is one aircraft, so both directions of a market match gauge. Spoke
   routes are stored once and mirrored; station-to-station routes are stored both
   ways and rebalanced to the larger side.
-- SJC curfew 06:00 to 23:00 applies to arrivals and to the outstation departure
-  search window.
+- SJC curfew 06:00 to 23:00 applies to departures and landings, whichever base
+  owns the aircraft. A flight with no time left at the usual spacing flies closer
+  to the others rather than not at all.
 - Night-turn order: red-eye, then forced-long (>13h), then feed candidate, then
   longest. Overnight departures use the earliest feasible bank.
 - Gates by interval-graph colouring over ground periods. Spares are 8% of

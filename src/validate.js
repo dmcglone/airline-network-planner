@@ -77,8 +77,13 @@ function validateModel(M){
   out.imb = Object.keys(Object.assign({},dep,arr)).filter(a=>(dep[a]||0)!==(arr[a]||0)).length;
 
   // 9. curfew  10. range
+  // A curfew covers landings too. This counted departures only until 30 Dec 2026,
+  // and passed while 11 aircraft a day landed at SJC after 23:00.
   let curfew=0;
-  for(const f of F) if(CURFEW[f.o] && (f.dep < CURFEW[f.o][0] || f.dep > CURFEW[f.o][1])) curfew++;
+  for(const f of F){
+    if(CURFEW[f.o] && (f.dep < CURFEW[f.o][0] || f.dep > CURFEW[f.o][1])) curfew++;
+    if(CURFEW[f.d] && (f.arr < CURFEW[f.d][0] || f.arr > CURFEW[f.d][1])) curfew++;
+  }
   out.curfew = curfew;
   const bad=[];
   for(const k of req.keys()){ const [o,d,t]=k.split("|");

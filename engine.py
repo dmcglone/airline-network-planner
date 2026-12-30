@@ -16,7 +16,7 @@ FLEET={"A319":dict(seats=126,rng=2700,kt=447,gnd=35,turn=40,util=11.0),
        "A321":dict(seats=190,rng=2900,kt=452,gnd=38,turn=50,util=11.0),
        "E175":dict(seats=76,rng=1800,kt=420,gnd=32,turn=35,util=9.5),
        "E145":dict(seats=50,rng=1300,kt=390,gnd=30,turn=30,util=9.0)}
-CURFEW={"SJC":(360,1380)}   # no departures before 06:00 or after 23:00 local
+CURFEW={"SJC":(360,1380)}   # no departures or landings before 06:00 or after 23:00 local
 # Stations that pull a morning feed from their spokes, and the bank the feed must make.
 # SJC/PIT: dawn — earliest bank the aircraft can reach. MCO: the 10:00 Caribbean bank.
 FEED_TARGETS={"SJC":"dawn","PIT":"dawn","MCO":600}
@@ -69,7 +69,8 @@ def red_window(a,b,blkm):
     for w in (RED_DEP,RED_DEP_EVE):
         for m in range(w[0],w[1]+1,5):
             if a in CURFEW and not(CURFEW[a][0]<=m<=CURFEW[a][1]): continue
-            if 300<=(m+blkm+sh)%1440<=540: return w
+            arr=(m+blkm+sh)%1440
+            if 300<=arr<=540 and not(b in CURFEW and not(CURFEW[b][0]<=arr<=CURFEW[b][1])): return w
     return None
 def hhmm(m):
     d,m=divmod(int(round(m)),1440); return f"{m//60:02d}:{m%60:02d}",d
@@ -136,10 +137,14 @@ def want_gap(o,d):
     # thin markets spread across the day; high-frequency shuttles need only a decent interval
     f=max(1,MKT_FREQ[(o,d)])
     return min(TARGET_SPREAD, max(MIN_MKT_GAP, SPREAD_WINDOW//f))
+EASE=1          # below 1 once a base's leftover turns have no time free at the usual spacing
 def gap_ok(o,d,t):
-    lt=loc(o,t)%1440; g=want_gap(o,d)
+    lt=loc(o,t)%1440; g=want_gap(o,d)*EASE
     return all(min(abs(lt-x),1440-abs(lt-x))>=g-1e-6 for x in MKT[(o,d)])
 def mkt_add(o,d,t): MKT[(o,d)].append(loc(o,t)%1440)
+def open_at(ap,t):
+    # a curfew covers landings as well as departures
+    return ap not in CURFEW or CURFEW[ap][0]-1e-6<=loc(ap,t)%1440<=CURFEW[ap][1]+1e-6
 def civil_ok(o,t,blkmin):
     # a departure may only sit in the small hours if it is a genuine long red-eye
     lt=loc(o,t)%1440
@@ -156,13 +161,16 @@ SLOT=defaultdict(int)   # departures already scheduled at each outstation local 
 for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
     spec=FLEET[T]; banks=BANKS[ROLE[B]]; turn=spec['turn']+BUFFER
     rem=sorted(turns[(B,T)], key=lambda d:-(block(B,d,T)+block(d,B,T)))
-    li=0; empty=0
+    li=0; empty=0; EASE=1
     while rem:
         li+=1
         stag=(li%8)*6          # spread each bank's push over ~45 minutes
         startbank=banks[(li-1)%3]   # rotate which morning bank the line originates in
         night=None; is_feed=False; is_red=False
         dur0=block(B,rem[0],T)+turn+block(rem[0],B,T)
+        # with a curfew the day has an end: if the longest turn would be home less than an
+        # hour before it, this aircraft starts at the first bank instead
+        if B in CURFEW and utc(B,startbank)+stag+dur0+60 > utc(B,CURFEW[B][1]): startbank=banks[0]
         red=[i for i,d in enumerate(rem)
              if REDEYE_ON and (B,d) in (REDEYE_IN|REDEYE_OUT) and (B,d) not in RED_USED
              and (B,d) not in NIGHT_PAIR]
@@ -194,11 +202,11 @@ for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
                 best_r=None
                 W=red_window(night,B,bo) or RED_DEP
                 for m in range(W[0],W[1]+1,5):
-                    if night in CURFEW and not(CURFEW[night][0]<=m<=CURFEW[night][1]): continue
                     dX=utc(night,m)-1440; aB=dX+bo
+                    if not open_at(night,dX) or not open_at(B,aB): continue
                     pen=abs(loc(B,aB)%1440-RED_ARR_TARGET)
                     if best_r is None or pen<best_r[0]: best_r=(pen,dX,aB)
-                depX=best_r[1]; arrB=best_r[2]
+                depX=best_r[1] if best_r else utc(night,W[0])-1440; arrB=depX+bo
                 fb=next((bk for bk in banks if utc(B,bk)>=arrB+MCT-EPS), None)
                 startbank=fb if fb is not None else banks[0]
             elif is_red and (B,night) in REDEYE_OUT:
@@ -220,12 +228,13 @@ for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
                 fb=next((bk for bk in banks if utc(B,bk)>=arrB+MCT-EPS), None)
                 startbank=fb if fb is not None else banks[0]
             else:
-                hi_m=min(480, CURFEW[night][1]) if night in CURFEW else 480
+                hi_m=max(lo_m, min(480, CURFEW[night][1])) if night in CURFEW else 480
                 for m in range(lo_m,hi_m+1,5):
                     dX=utc(night,m); aB=dX+bo
                     pen=abs(loc(B,aB)-(startbank-30))
                     if best is None or pen<best[0]: best=(pen,dX,aB)
                 _,depX,arrB=best
+                if B in CURFEW: depX=max(depX, utc(B,CURFEW[B][0])-bo)
             depX=push_until(night,B,depX)          # keep same-market departures apart
             while SLOT[(night,int(round(loc(night,depX)))%1440)]>=2:   # no more than 2 pushes a minute
                 if night in CURFEW and loc(night,depX)%1440>=CURFEW[night][1]: break
@@ -239,6 +248,9 @@ for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
             t=arrB+turn
             latest = depX+1440-bi-turn-15          # must be back at the outstation in time
             if B in CURFEW: latest=min(latest, utc(B,CURFEW[B][1]))   # and out before the curfew
+            # and be on the ground there before its curfew. A red-eye lands the next morning.
+            if night in CURFEW and not(is_red and (B,night) in REDEYE_OUT):
+                latest=min(latest, utc(night,CURFEW[night][1])-bi)
         else:
             t=utc(B,startbank)+stag; latest=t+1440-turn
         first=t
@@ -254,16 +266,13 @@ for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
                     dep=max(t, utc(B,startbank)+stag)
                     dep=math.ceil(dep/5)*5
                     if dep>utc(B,banks[-1])+90: break
-                if B in CURFEW and not(CURFEW[B][0]-EPS<=loc(B,dep)%1440<=CURFEW[B][1]+EPS): continue
                 n=0
                 while (not gap_ok(B,d,dep) or not gap_ok(d,B,dep+out+turn)
                        or not civil_ok(B,dep,out) or not civil_ok(d,dep+out+turn,back)) and n<90: dep+=5; n+=1
-                if B in CURFEW and not(CURFEW[B][0]-EPS<=loc(B,dep)%1440<=CURFEW[B][1]+EPS): continue
-                # the far end's curfew as well: land at it and leave it in its hours
-                if d in CURFEW and not(CURFEW[d][0]-EPS<=loc(d,dep+out)%1440<=CURFEW[d][1]+EPS
-                                       and CURFEW[d][0]-EPS<=loc(d,dep+out+turn)%1440<=CURFEW[d][1]+EPS): continue
-                if not civil_ok(B,dep,out) or not civil_ok(d,dep+out+turn,back): continue
                 fin=dep+out+turn+back
+                # all four ends of the turn keep both airports' hours
+                if not(open_at(B,dep) and open_at(d,dep+out) and open_at(d,dep+out+turn) and open_at(B,fin)): continue
+                if not civil_ok(B,dep,out) or not civil_ok(d,dep+out+turn,back): continue
                 if fin+turn > latest+EPS: continue
                 if blk+out+back > spec['util']*60+90: continue
                 if pick is None or out+back>pick[1]: pick=(i,out+back,dep,out,back,fin)
@@ -285,7 +294,7 @@ for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
                 lo_r,hi_r=red_window(B,night,bi) or RED_DEP
                 if B in CURFEW: hi_r=min(hi_r,CURFEW[B][1])
                 want=[utc(B,m) for m in range(lo_r,hi_r+1,5)]
-                ok=[x for x in want if t-EPS<=x<=latest+EPS]
+                ok=[x for x in want if t-EPS<=x<=latest+EPS and open_at(night,x+bi)]
                 if ok: dep=min(ok, key=lambda x: abs(loc(night,x+bi)%1440-RED_ARR_TARGET))
                 else:  dep=max(t,min(want))
             if B in CURFEW: dep=min(dep,utc(B,CURFEW[B][1]))
@@ -293,7 +302,7 @@ for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
             if not gap_ok(B,night,dep):                       # keep the evening push clear of the market
                 def ok_at(x):
                     return gap_ok(B,night,x) and t-EPS<=x<=latest+EPS and civil_ok(B,x,bi) and \
-                        not(B in CURFEW and not(CURFEW[B][0]-EPS<=loc(B,x)%1440<=CURFEW[B][1]+EPS))
+                        open_at(B,x) and open_at(night,x+bi)
                 alt=None
                 for step in range(1,97):
                     for x in (dep+step*5, dep-step*5):
@@ -304,20 +313,23 @@ for (B,T) in sorted(turns, key=lambda k:(-len(turns[k]),k)):
                 alt=None
                 for step in range(1,145):
                     for x in (dep-step*5, dep+step*5):
-                        if civil_ok(B,x,bi) and t-EPS<=x<=latest+EPS and \
-                           not(B in CURFEW and not(CURFEW[B][0]-EPS<=loc(B,x)%1440<=CURFEW[B][1]+EPS)):
+                        if civil_ok(B,x,bi) and t-EPS<=x<=latest+EPS and open_at(B,x) and open_at(night,x+bi):
                             alt=x; break
                     if alt is not None: break
                 if alt is not None: dep=alt
             mkt_add(B,night,dep)
             flights.append([B,night,dep,dep+bi,bi])
         # No turn fits in a whole day: the markets have no departure time left. Bank and
-        # stagger repeat every 24 days, so after 24 empty ones the rest cannot be flown
-        # and validate.py counts them. This used to go round for ever (30 Dec 2026).
+        # stagger repeat every 24 days, so after 24 empty ones nothing left fits at the usual
+        # spacing. The spacing gives way before a flight does: it halves, then halves again.
+        # What still has no time cannot be flown, and validate.py counts it. This used to go
+        # round for ever (30 Dec 2026).
         if flights: empty=0; lines.append(dict(base=B,type=T,ron=night,flights=flights,block=blk))
         else:
             empty+=1
-            if empty>=24: break
+            if empty>=24:
+                if EASE<=0.25: break
+                EASE/=2; empty=0
 # ---- consolidation pass: fold stub rotations into gaps in other rotations ----
 TGT={t:FLEET[t]['util'] for t in FLEET}
 MAX_SPAN=21*60      # an aircraft's day, first departure to last arrival
@@ -357,7 +369,7 @@ print("lines built:",len(lines))
 byT=defaultdict(int)
 for l in lines: byT[l['type']]+=1
 print("tails by type:",dict(sorted(byT.items())))
-json.dump(dict(lines=lines,off=OFF),open('lines.json','w'))
+json.dump(dict(lines=lines,off=OFF,curfew=CURFEW),open('lines.json','w'))
 # quick utilization
 for t in FLEET:
     ls=[l for l in lines if l['type']==t]

@@ -43,7 +43,7 @@ function gettingStartedHTML(){
         + `<p class="note" style="margin:0">${esc(d)}</p></div></div>`).join("")
     + `<div class="pad" style="border-top:1px solid var(--line-2)">`
     + `<p class="note"><b>When a number turns red.</b> The metric marked Checks failing is the `
-    + `planner disagreeing with itself: a leg nobody flies, an aircraft in two places, a departure `
+    + `planner disagreeing with itself: a leg nobody flies, an aircraft in two places, a flight `
     + `inside a curfew, a route beyond an aircraft's range. Click it to see which rule broke. `
     + `Zero is the normal state, and you should be suspicious of a schedule that is not at zero.</p>`
     + `<p class="note"><b>Keeping your airline.</b> Your work is saved in this browser, which is `
@@ -83,6 +83,10 @@ const MODEL_SECTIONS = [
          required, spatial continuity, turn times, rotation closure, overnight
          ground, the 24-hour span, station balance, curfews, range and gauge
          match. It tells you when it has broken one.`,
+        `Flights on the same route keep the spacing you choose in Settings. When a
+         flight has no time left at that spacing, it goes closer to the others.
+         A curfew is the usual cause: a long trip out and back has to leave early
+         enough to be home before the airport shuts.`,
         `Every edit rebuilds the whole schedule rather than patching the previous
          one. That is slower, and it is the reason the model stays provably
          consistent instead of drifting as changes accumulate.`]
@@ -277,7 +281,9 @@ const MODEL_SECTIONS = [
          it otherwise would have. It either waited for the storm or was caught by an
          aircraft that had.`,
         `An airline would cancel some of these flights to save the rest. The planner
-         flies them all, so a long storm looks worse here than it would be.`,
+         flies them all, so a long storm looks worse here than it would be. A late
+         flight can also land inside a curfew here. The ten checks read the
+         schedule, never a late day.`,
         `The storm is a what-if. It is not saved or shared with your airline, and a
          reload clears it. Tick Delays on the Map to watch that day: aircraft expected
          15 minutes late or more turn red, and an hour or more get a ring. The map's

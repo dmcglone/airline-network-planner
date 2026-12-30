@@ -48,9 +48,13 @@ jobs:
           # A321 gains one. This is the JS engine's split, tail for tail, and
           # engine.py gives the same when it has time zone data. Without it (Windows
           # with no tzdata package) every UTC offset falls back to 0 and it builds 366.
-          want = {"A319":129, "A320":76, "A321":67, "E175":76, "E145":17}
+          #
+          # Changed 30 Dec 2026, when SJC's curfew began to cover landings (see EXPECT
+          # in verify.py).
+          #   A319 129 -> 130, A320 76 -> 78, A321 67 -> 66, total 365 -> 367
+          want = {"A319":130, "A320":78, "A321":66, "E175":76, "E145":17}
           got = dict(Counter(l["type"] for l in lines))
           assert got == want, f"rotation split changed: {got} != {want}"
-          assert len(lines) == 365, f"{len(lines)} rotations, expected 365"
-          print("python engine: 365 rotations, split matches")
+          assert len(lines) == 367, f"{len(lines)} rotations, expected 367"
+          print("python engine: 367 rotations, split matches")
           EOF

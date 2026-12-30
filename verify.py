@@ -38,8 +38,19 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 # and in starters.json the Point-to-point base's gates 8 -> 9: LAS has nine
 # aircraft on the ground for seven and a half minutes at 08:03, between looks.
 # No flight moved: same schedule, same tails, same checks. Only the count did.
-EXPECT = {"roster":400, "surplus":2, "blockHrs":3786, "asmM":192.6, "gates":218,
-          "routes":404, "deps":1650, "tails":365, "fleetRequired":398, "checksFailing":0}
+#
+# Changed a third time, deliberately, on 30 December 2026, when SJC's curfew began
+# to cover landings. The engine held departures to 23:00 and the check counted
+# departures, while 11 of SJC's own aircraft came home after it, the last at 01:46.
+# The decision was to hold the landings, knowing it takes both spare aircraft.
+#
+#   tails 365 -> 367, fleetRequired 398 -> 400, surplus 2 -> 0, gates 218 -> 217
+#
+# By type: A319 129 -> 130, A320 76 -> 78, A321 67 -> 66. By gates: SJC 49 -> 47,
+# LAS 11 -> 12. Every flight still flies, 88 of the 1,650 at another time, and the
+# operating result falls by about $100k a day.
+EXPECT = {"roster":400, "surplus":0, "blockHrs":3786, "asmM":192.6, "gates":217,
+          "routes":404, "deps":1650, "tails":367, "fleetRequired":400, "checksFailing":0}
 CHECKS = ["unflown","extra","brkSpace","brkGround","open","brkNight","brkSpan","imb","curfew","rangeBad"]
 
 def check_starters(pg):
@@ -809,7 +820,39 @@ def check_retimed(pg):
         catch (e) { out.push(`${a}-${b} threw: ${e.message}`); }
       }
       state.routes = JSON.parse(keep); M = build(); return out; }""")
-    return out + [("30 a day on one route", not r, "three routes, all ten checks pass" if not r else "; ".join(r))]
+    out.append(("30 a day on one route", not r, "three routes, all ten checks pass" if not r else "; ".join(r)))
+
+    # A curfew covers landings. Until 30 Dec 2026 nothing looked at them, neither
+    # the engine nor the check, so this reads the flights itself. The edits are
+    # mostly to SJC's own routes and turn red-eyes on and off.
+    r = pg.evaluate("""() => { const keep = JSON.stringify(state.routes), bad = []; let s = 5;
+      const rnd = n => { s = (s*1103515245 + 12345) & 0x7fffffff; return Math.floor(s/0x80000000*n); };
+      const shut = (ap, m) => CURFEW[ap] && (m < CURFEW[ap][0] || m > CURFEW[ap][1]);
+      const count = m => m.flights.reduce((a, f) => a + (shut(f.o, f.dep) ? 1 : 0) + (shut(f.d, f.arr) ? 1 : 0), 0);
+      const look = (name, m) => { const f = [failsIn(m), count(m), checkParity(m)]; if (f[0].length || f[1] || f[2].length) bad.push([name, ...f]); };
+      const failsIn = m => Object.entries({...m.checks, rangeBad: m.checks.rangeBad.length}).filter(x => x[1]).map(x => x.join(' '));
+      look('as shipped', M); const lands = M.flights.filter(f => f.d === 'SJC').map(f => f.arr).sort((a, b) => a - b);
+      for (let i = 0; i < 20; i++) { state.routes = JSON.parse(keep); const sjc = state.routes.filter(r => r.o === 'SJC' || r.d === 'SJC');
+        for (let k = 0; k < 4; k++) { const from = k < 3 ? sjc : state.routes, x = from[rnd(from.length)], ty = TYPES.filter(t => rangeOK(x.o, x.d, t));
+          x.mix = {...x.mix, [ty[rnd(ty.length)]]: rnd(4)}; if (rnd(5) < 2) x.red = !x.red; }
+        look('edit ' + i, build()); }
+      // An overnight from Hawaii has to land once the airport is open.
+      state.routes = JSON.parse(keep); let hnl = state.routes.find(r => pairKey(r.o, r.d) === pairKey('SJC', 'HNL'));
+      if (!hnl) state.routes.push(hnl = {o: 'SJC', d: 'HNL'}); hnl.mix = {A321: 1}; hnl.red = true;
+      const h = build(), red = h.flights.find(f => f.o === 'HNL' && f.d === 'SJC'); look('HNL red-eye', h);
+      // Somebody's file can hold an airport that opens late. That build threw.
+      state.routes = JSON.parse(keep); const was = CURFEW.SJC; let late = null;
+      try { CURFEW.SJC = [600, 1000]; const m = build(); late = [m.checks.curfew, count(m), validateModel(m).curfew]; } catch (e) { late = e.message; }
+      CURFEW.SJC = was; M = build();
+      // The check has to see a landing that breaks it, and the Checks tab has to name it.
+      const f = M.flights.find(f => f.d === 'SJC' && f.arr > 1200), arr = f.arr; f.arr = 1395; const seen = validateModel(M).curfew;
+      M.checks.curfew = 1; drawChecks(); const text = document.querySelector('#pane-checks').textContent; f.arr = arr; M.checks.curfew = 0; drawChecks();
+      return {bad: bad.slice(0, 4), first: hhmm(lands[0]), last: hhmm(lands[lands.length - 1]), red: red && red.dep > 1200 && red.arr >= 360 && red.arr < 540,
+              late, seen, named: text.includes(`${f.o}–SJC lands 23:15 on ${f.line}`), clear: !/lands 23:15/.test(document.querySelector('#pane-checks').textContent)}; }""")
+    good = not r["bad"] and r["red"] and r["seen"] == 1 and r["named"] and r["clear"] and isinstance(r["late"], list) and len(set(r["late"])) == 1
+    out.append(("landings and the curfew", good,
+                f"SJC lands {r['first']} to {r['last']}; 20 edits and a red-eye keep it, and a late one is counted and named" if good else json.dumps(r)[:600]))
+    return out
 
 def check_explanations(pg):
     """The pages carry links to the longer explanations in Help. A link whose

@@ -59,8 +59,8 @@ const GLOSSARY = [
         + "the next one there."],
   ["Red-eye", "An overnight flight that arrives early the following morning. Earns a second "
             + "day out of one aircraft, at the cost of a cabin nobody enjoys."],
-  ["Curfew", "A time window in which an airport will not accept departures or arrivals. One "
-           + "of the ten checks."],
+  ["Curfew", "A time window in which an airport will not accept departures or arrivals. "
+           + "The builder keeps both out of it, which can take an extra aircraft. One of the ten checks."],
   ["Gate", "A parking position. The planner counts the most it ever needs at once, which is a "
          + "bank problem rather than a flying problem."]
  ]},
