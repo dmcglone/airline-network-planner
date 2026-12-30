@@ -114,9 +114,8 @@ function drawSuggest(){
   const scope = [["all","All"],["us","US"],["intl","International"]].map(([k,l]) =>
     `<button class="btn sm${growScope===k?" on":""}" data-growscope="${k}" aria-pressed="${growScope===k}">${l}</button>`).join("");
   renderGrow(grow, `<div class="growscope" role="group" aria-label="Destinations"><span class="dim">Destinations</span> ${scope}</div>`
-    + `<p class="note">Candidates are unserved markets within range of a gauge you fly and at least ${MIN_SUGG_NM} nm, so the route competes with airlines rather than with driving. Cities already served from that station are excluded. `
-    + `US destinations use ${src==="gravity"?"the gravity model":"DB1C"}. International ones appear only where the OAG and MIDT sheet lists the pair, because the gravity estimate abroad is too rough to rank on.`
-    + (src==="gravity" && growScope!=="us" ? ` With the gravity model selected under Settings, that sheet is switched off too, so there are no international candidates.` : "")
+    + `<p class="note">Unserved markets in range of a type you fly, ranked by demand. <button type="button" class="gterm explain" data-explain="grow">How they are picked</button>`
+    + (src==="gravity" && growScope!=="us" ? ` With the gravity model selected under Settings there are no international candidates.` : "")
     + `</p>`
     + (!grow.length ? `<p class="note">No candidates for this choice of destinations.</p>` : ""));
 }

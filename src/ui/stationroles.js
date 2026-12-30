@@ -71,13 +71,7 @@ function drawStationRoles(){
                 `<button class="btn sm" data-stradd="${esc(c)}" title="${fmt(n)} routes">${esc(c)}</button>`).join("")
           : "")
     + `</div>`
-    + `<div class="pad"><p class="note"><b>What a role changes.</b> A hub builds banked complexes so `
-      + `arrivals and departures cluster and connections work. A focus city runs fewer banks. A `
-      + `point-to-point base runs a rolling schedule with no connecting intent. Bank times come from the `
-      + `role, so a new hub picks up the hub structure without you defining one.</p>`
-    + `<p class="note">Changing a role rebuilds the whole schedule, so the aircraft count, the gate `
-      + `requirement and the ten checks will all move. That is the point: it is the cheapest way to ask `
-      + `whether a station is earning its bank structure.</p></div>`;
+    + `<div class="pad"><p class="note">Changing a role rebuilds the whole schedule.</p></div>`;
 }
 
 /* Wire the typeahead after each render, skipping airports that are already

@@ -1,11 +1,17 @@
 /* ---------- livery ----------
-   The airline's colour and tail mark. It is part of the airline, so it lives in
-   state and travels wherever the airline does: undo, Save to file, Share links.
-   Defaults are configuration (config.json brand.livery, and each starter's own).
+   The airline's colours, paint layout and tail mark. They are part of the
+   airline, so they live in state and travel wherever the airline does: undo,
+   Save to file, Share links. Defaults are configuration (config.json
+   brand.livery, and each starter's own).
 
-   One colour drives everything: the fin, the airline name, the planes on the
-   map, the flight bars on the timeline, and the app's accent. The semantic
-   colours (ok, warn, bad) never change, because they mean something.
+   The first colour drives everything: the fin, the airline name, the planes on
+   the map, the flight bars on the timeline, and the app's accent. The second,
+   if there is one, is trim: stripes on the aircraft and the mark on the tail.
+   The semantic colours (ok, warn, bad) never change, because they mean
+   something.
+
+   An aircraft wears the colours exactly as picked, in either theme, because it
+   is white and outlined. Everywhere else they are text and marks on the page.
 
    Any colour can be picked, so each is turned into tones that stay readable:
    a light-mode tone at least as readable on white as the planner's original
@@ -21,7 +27,14 @@ const LIVERY_PALETTE = [
   ["Pine",    "#2F6B3A", "#7CC48A"], ["Plum",  "#6B3F8C", "#B58CD9"],
   ["Steel",   "#4A5A6A", "#9FB0BF"], ["Sky",   "#0B7BC0", "#5BB6EE"]
 ];
-const LIVERY_MARKS = ["band", "chevron", "disc", "star", "code", "logo"];
+const LIVERY_MARKS = ["band", "stripes", "chevron", "wave", "sun", "bird", "disc", "star", "code", "logo"];
+// Paint layouts. "classic" is a cheatline and is what an airline has until it picks one.
+const LIVERY_SCHEMES = ["classic", "billboard", "sweep", "dipped", "solid", "retro", "ribbon", "split", "keel", "fade"];
+// Parts that can have a colour of their own. Left alone, each follows the layout.
+const LIVERY_PARTS = ["body", "belly", "tail", "engines", "winglets", "name"];
+// Marks that run from one edge of the fin to the other, so they only move up and down.
+const EDGE_MARKS = ["band", "stripes", "wave"];
+const CABIN_CLOTH = "#33475B";                   // the seats, until an airline picks a colour for them
 const LIVERY_DEFAULT = {color: "#C56A12", mark: "band"};
 const LOGO_MAX = 24000;                           // characters of data URL, about 17 KB of PNG
 const LOGO_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
@@ -77,14 +90,60 @@ function liveryClash(hex){
   return near(4) ? "red the planner uses for problems" : near(38) ? "amber the planner uses for warnings" : "";
 }
 
+/* The cabin's lighting scenes: the strip along the ceiling, the strip above the
+   windows, and how bright they are, in per cent. `out` is what is usually outside
+   at that point in a flight. An airline keeps only what it has changed. */
+const CABIN_LIGHTS = [
+  {id:"boarding", name:"Boarding", ceil:"#FFF7EC", wall:"#FFFFFF", level:100, out:"day"},
+  {id:"cruise",   name:"Cruise",   ceil:"#FFF0DC", wall:"#9CC4FF", level:70,  out:"day"},
+  {id:"meal",     name:"Meal",     ceil:"#FFD9A8", wall:"#FFB066", level:60,  out:"evening"},
+  {id:"sunset",   name:"Sunset",   ceil:"#FF9CB4", wall:"#FF7A38", level:55,  out:"evening"},
+  {id:"night",    name:"Night",    ceil:"#3A55E0", wall:"#6A48E8", level:30,  out:"night"},
+  {id:"waking",   name:"Waking",   ceil:"#FFE3D0", wall:"#FF9EC0", level:75,  out:"evening"}
+];
+/* One scene as this airline has it. */
+function cabinLight(lv, id){
+  const x = CABIN_LIGHTS.find(s => s.id === (id || lv.light)) || CABIN_LIGHTS[0];
+  return Object.assign({}, x, lv.lights && lv.lights[x.id]);
+}
+
 /* The livery as stored, made safe. A shared link or an opened file is somebody
    else's data, so anything that is not one of ours is dropped: a colour must be
-   #RRGGBB, a mark must be known, a logo must be a PNG data URL under the cap. */
+   #RRGGBB, a mark and a layout must be known, a logo must be a PNG data URL
+   under the cap. The first layout is left unsaid, so an airline that never
+   picks one is stored as it always was. Where the name and the mark sit are
+   fractions of the room they have, held to that room, so one design fits every
+   airframe and nothing a link says can push them off it. */
+const lvAt = (v, lo, hi) => {                      // {x, y, s}: along, down, size
+  if(!v || typeof v !== "object" || !["x", "y", "s"].every(k => Number.isFinite(v[k]))) return undefined;
+  const n = (k, a, b, d) => +lvNum(v[k], a, b, d).toFixed(3);
+  return {x: n("x", lo, 1, 0), y: n("y", lo, 1, 0), s: n("s", 0.5, hi, 1)};
+};
 function liveryOf(st){
   const raw = (st && st.livery && typeof st.livery === "object") ? st.livery : {};
   const L = {color: LIVERY_DEFAULT.color, mark: LIVERY_DEFAULT.mark};
   if(typeof raw.color === "string" && /^#[0-9A-Fa-f]{6}$/.test(raw.color)) L.color = raw.color.toUpperCase();
+  if(typeof raw.color2 === "string" && /^#[0-9A-Fa-f]{6}$/.test(raw.color2)) L.color2 = raw.color2.toUpperCase();
+  if(typeof raw.cabin === "string" && /^#[0-9A-Fa-f]{6}$/.test(raw.cabin)) L.cabin = raw.cabin.toUpperCase();
+  if(LIVERY_SCHEMES.indexOf(raw.scheme) > 0) L.scheme = raw.scheme;
   if(LIVERY_MARKS.includes(raw.mark)) L.mark = raw.mark;
+  if(raw.parts && typeof raw.parts === "object"){
+    const p = {};
+    for(const k of LIVERY_PARTS) if(typeof raw.parts[k] === "string" && /^#[0-9A-Fa-f]{6}$/.test(raw.parts[k])) p[k] = raw.parts[k].toUpperCase();
+    if(Object.keys(p).length) L.parts = p;
+  }
+  if(CABIN_LIGHTS.some((x, i) => i && x.id === raw.light)) L.light = raw.light;
+  if(raw.lights && typeof raw.lights === "object"){
+    const all = {};
+    for(const x of CABIN_LIGHTS){ const r = Object.prototype.hasOwnProperty.call(raw.lights, x.id) && raw.lights[x.id], e = {}; if(!r || typeof r !== "object") continue;
+      for(const k of ["ceil", "wall"]) if(typeof r[k] === "string" && /^#[0-9A-Fa-f]{6}$/.test(r[k]) && r[k].toUpperCase() !== x[k]) e[k] = r[k].toUpperCase();
+      if(Number.isFinite(r.level)){ const v = Math.max(10, Math.min(120, Math.round(r.level))); if(v !== x.level) e.level = v; }
+      if(Object.keys(e).length) all[x.id] = e; }
+    if(Object.keys(all).length) L.lights = all;
+  }
+  const na = lvAt(raw.nameAt, 0, 2.6), ma = lvAt(raw.markAt, -1, 1.6);
+  if(na) L.nameAt = na;
+  if(ma) L.markAt = ma;
   if(typeof raw.logo === "string" && raw.logo.length <= LOGO_MAX && LOGO_RE.test(raw.logo)) L.logo = raw.logo;
   if(L.mark === "logo" && !L.logo) L.mark = LIVERY_DEFAULT.mark;
   return L;
@@ -93,14 +152,22 @@ function liveryOf(st){
 /* -- the fin --
    A swept trapezoid. Marks are centred on its centroid (12.7, 13.6) and sized
    to its width there, about 12 units. Centring on the bounding box put them
-   high and to the right. */
+   high and to the right. The marks that run edge to edge (band, stripes, sun,
+   wave) are drawn past the fin and clipped to it. A mark takes the second
+   colour when there is one, and otherwise an ink that reads on the first. */
 const FIN_PATH = "M4 22 L10 2 L16 2 L21 22 Z";
 function finMark(L, code){
-  const ink = "fill:var(--livery-ink)";
+  const c = "var(--mark, var(--trim, var(--livery-ink)))", ink = "fill:" + c;
   switch(L.mark){
-    case "band":    return `<rect x="0" y="12" width="24" height="3.2" style="${ink}"/>`;
-    case "chevron": return `<path d="M9.3 16.4 L12.7 11.2 L16.1 16.4" style="fill:none;stroke:var(--livery-ink);`
+    case "band":    return `<rect x="-4" y="12" width="34" height="3.2" style="${ink}"/>`;
+    case "stripes": return `<path d="M-4 21.4 L30 9.2 L30 12.4 L-4 24.6 Z M-4 15.6 L30 3.4 L30 5.2 L-4 17.4 Z" style="${ink}"/>`;
+    case "chevron": return `<path d="M9.3 16.4 L12.7 11.2 L16.1 16.4" style="fill:none;stroke:${c};`
                          + `stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round"/>`;
+    case "wave":    return `<path d="M-4 17.2 C2 11.4 8 19.4 13.4 14.8 C17.6 11.2 22 12.6 30 7.6 L30 44 L-4 44 Z" style="${ink}"/>`;
+    case "sun":     return `<circle cx="12.7" cy="21.6" r="5.6" style="${ink}"/>`
+                         + `<circle cx="12.7" cy="21.6" r="8.8" style="fill:none;stroke:${c};stroke-width:1.5"/>`;
+    case "bird":    return `<path d="M6.6 11.7 C9.2 10.9 11.2 11.9 12.4 14.1 C13.4 10.9 15.8 9.1 19.2 9.2 `
+                         + `C16.6 10.8 14.9 13.6 13.6 17.8 C12.1 14.4 9.8 12.4 6.6 11.7 Z" style="${ink}"/>`;
     case "disc":    return `<circle cx="12.7" cy="13.6" r="3.3" style="${ink}"/>`;
     case "star":    return `<path d="M12.7 9.4 L13.7 12.2 L16.7 12.3 L14.3 14.1 L15.2 17 L12.7 15.3 L10.2 17 `
                          + `L11.1 14.1 L8.7 12.3 L11.7 12.2 Z" style="${ink}"/>`;
@@ -120,7 +187,7 @@ function finInline(L, code, px){
   const id = "lvc" + (++lvClipN);
   return `<svg class="fin" width="${px}" height="${px}" viewBox="0 0 24 24" aria-hidden="true">`
     + `<defs><clipPath id="${id}"><path d="${FIN_PATH}"/></clipPath></defs>`
-    + `<path d="${FIN_PATH}" style="fill:var(--livery)"/><g clip-path="url(#${id})">${finMark(L, code)}</g></svg>`;
+    + `<path d="${FIN_PATH}" style="fill:var(--fin, var(--livery))"/><g clip-path="url(#${id})">${finMark(L, code)}</g></svg>`;
 }
 
 /* -- the tail, side on --
@@ -129,7 +196,10 @@ function finInline(L, code, px){
    chord about 1.2 times the height, the A320's proportion. The mark sits where
    the fin is widest, scaled to its width there. */
 const TAIL_PATH = "M2 24 C7 23.6 9.6 19.4 11.2 15.6 L20.6 1 L29.4 1 L27.4 24 Z";
-const TAIL_MARK = "translate(20.8 12.6) scale(1.15) translate(-12.7 -13.6)";
+function tailMark(L){
+  const a = L.markAt || {x: 0, y: 0, s: 1}, edge = EDGE_MARKS.includes(L.mark);
+  return `translate(${(20.8 + (edge ? 0 : a.x*5)).toFixed(2)} ${(12.6 + a.y*8).toFixed(2)}) scale(${(1.15*(edge ? 1 : a.s)).toFixed(3)}) translate(-12.7 -13.6)`;
+}
 
 /* -- the aircraft, side on --
    Drawn from the type's own numbers. Cabin length and seats abreast give the
@@ -139,7 +209,7 @@ const TAIL_MARK = "translate(20.8 12.6) scale(1.15) translate(-12.7 -13.6)";
    height, wing, engine and gear positions, ground clearance. A geometry with
    engines "rear" (ERJ-145, CRJ) gets them on the rear fuselage under a T-tail;
    every other type hangs them under the wing. The airframe is white in either
-   theme; the fin, tail, cheatline and engines wear the livery. */
+   theme, and the paint goes on top of it. */
 // A user-added type's geometry can arrive in somebody else's shared link, and
 // these numbers go into markup: make them numbers first. With a string, "+"
 // would concatenate and carry the string into the SVG.
@@ -156,11 +226,72 @@ function sideDims(f){
   const Lt = D * (rear ? 3.9 : regional ? 2.4 : 1.5);    // tail cone behind it
   return {g, D, rear, regional, cab, Ln, Lt, L: Ln + cab + Lt};
 }
-function liverySideView(f, px){
+/* -- the paint --
+   How the colours lie on the body. Each layout returns what goes on the
+   fuselage, inside its outline, in body coordinates: crown at 0, belly at D,
+   `tf` where the fin meets the crown. The second colour is the trim; without
+   one the trim takes the first, so a one-colour livery needs no special case. */
+function paintBody(scheme, two, D, L, Ln, tf, cutX){
+  const r1 = v => +v.toFixed(1), w = r1(L + 4);
+  const line = (y, h, cls) => `<rect x="${r1(Ln * 0.55)}" y="${r1(D * y)}" width="${r1(tf - Ln * 0.55)}" height="${r1(D * h)}" class="${cls}"/>`;
+  const belly = `<rect x="-2" y="${r1(D * 0.66)}" width="${w}" height="${r1(D * 0.4)}" class="pl-under" data-part="belly"/>`;
+  // the tail colour runs down the body the way the fin's leading edge points
+  const tail = (reach, bow) => `M${r1(tf)} -2 C${r1(tf - D * bow)} ${r1(D * 0.45)} ${r1(tf - D * reach * 0.6)} ${r1(D * 0.86)} ${r1(tf - D * reach)} ${r1(D + 2)}`;
+  const shut = ` L${w} ${r1(D + 2)} L${w} -2 Z`;
+  switch(scheme){
+    case "billboard": return belly + `<path d="${tail(0.8, 0.2)}${shut}" class="pl-tail" data-part="tail"/>`
+      + (two ? `<path d="${tail(0.8, 0.2)}" transform="translate(${r1(-D * 0.1)} 0)" class="pl-trimline" style="stroke-width:${r1(D * 0.09)}"/>` : "");
+    case "sweep": return belly
+      + `<path d="${tail(3.4, 0.5)}" transform="translate(${r1(-D * 0.62)} 0)" class="pl-trimline" style="stroke-width:${r1(D * 0.05)}"/>`
+      + `<path d="${tail(3.4, 0.5)}" transform="translate(${r1(-D * 0.32)} 0)" class="pl-trimline" style="stroke-width:${r1(D * 0.15)}"/>`
+      + `<path d="${tail(3.4, 0.5)}${shut}" class="pl-livery"/>`;
+    case "dipped": {
+      const edge = `M-2 ${r1(D * 0.7)} C${r1(Ln * 1.4)} ${r1(D * 0.56)} ${r1(tf - D * 3.4)} ${r1(D * 0.66)} ${r1(tf - D * 1.5)} ${r1(D * 0.5)}`
+        + ` C${r1(tf - D * 0.7)} ${r1(D * 0.4)} ${r1(tf - D * 0.15)} ${r1(D * 0.2)} ${r1(tf + D * 0.1)} -2`;
+      return `<path d="${edge} L${w} -2 L${w} ${r1(D + 2)} L-2 ${r1(D + 2)} Z" class="pl-livery"/>`
+        + (two ? `<path d="${edge}" class="pl-trimline" style="stroke-width:${r1(D * 0.06)}"/>` : "");
+    }
+    // three stripes the length of the body, turning up into the fin
+    case "retro": return belly + [["pl-stripe", 0.5, 0.075, 0], ["pl-trimline", 0.6, 0.055, 0.34], ["pl-stripe", 0.685, 0.04, 0.62]].map(([c, y, h, b]) =>
+      `<path d="M-2 ${r1(D * y)} L${r1(tf - D * 2)} ${r1(D * y)} C${r1(tf - D * (0.9 - b * 0.5))} ${r1(D * y)} ${r1(tf - D * (0.3 - b))} ${r1(D * (y - 0.14))} ${r1(tf + D * (0.2 + b))} ${r1(-D * 0.08)}"`
+      + ` class="${c}" style="stroke-width:${r1(D * h)}"/>`).join("");
+    // a broad band that dips under the wing and climbs to the fin
+    case "ribbon": {
+      const up = `M-2 ${r1(D * 0.8)} C${r1(Ln * 1.3)} ${r1(D * 0.98)} ${r1(L * 0.27)} ${D} ${r1(L * 0.42)} ${r1(D * 0.74)} S${r1(tf - D * 1.7)} ${r1(D * 0.26)} ${r1(tf - D * 0.2)} -2`;
+      return belly + `<path d="${up} L${w} -2 L${w} ${r1(D * 0.62)} C${r1(tf - D * 0.3)} ${r1(D * 0.4)} ${r1(L * 0.68)} ${r1(D * 0.56)} ${r1(L * 0.52)} ${r1(D * 0.86)} S${r1(Ln * 1.2)} ${r1(D * 1.12)} -2 ${r1(D * 0.94)} Z" class="pl-livery"/>`
+        + `<path d="${up}" class="pl-trimline" style="stroke-width:${r1(D * 0.05)}"/>`;
+    }
+    // two halves, cut on the slant of the fin
+    case "split": { const cut = `M${r1(cutX)} -2 L${r1(cutX - D * 0.75)} ${r1(D + 2)}`;
+      return belly + `<path d="${cut}${shut}" class="pl-livery"/><path d="${cut}" transform="translate(${r1(-D * 0.12)} 0)" class="pl-trimline" style="stroke-width:${r1(D * 0.09)}"/>`; }
+    // the underside, from nose to tail
+    case "keel": return `<rect x="-2" y="${r1(D * 0.6)}" width="${w}" height="${r1(D * 0.45)}" class="pl-keel" data-part="belly"/>`
+      + (two ? `<rect x="-2" y="${r1(D * 0.565)}" width="${w}" height="${r1(D * 0.04)}" class="pl-trim"/>` : "");
+    // the tail's colour, thinning out toward the wing
+    case "fade": return belly + `<rect x="-2" y="-2" width="${w}" height="${r1(D + 4)}" style="fill:url(#plFade)"/>`;
+    case "solid": return `<rect x="-2" y="-2" width="${w}" height="${r1(D + 4)}" class="pl-cover" data-part="body"/>`
+      + (two ? line(0.5, 0.05, "pl-trim") : "");
+  }
+  return belly + line(0.48, 0.045, "pl-livery") + (two ? line(0.545, 0.025, "pl-trim") : "")
+    + `<path d="${tail(0.8, 0.2)}${shut}" class="pl-tail" data-part="tail"/>`;
+}
+/* How wide a name draws in the display face, in ems, from Barlow Condensed's own
+   letter widths rounded up. It sizes the name to the space it has. A script the
+   face does not carry falls back to a wider one, so those are counted wide. */
+const lvTextEm = s => [...s].reduce((a, ch) => { const n = ch.codePointAt(0);
+  return a + (n > 0x2E80 ? 1.05 : n > 0x24F ? 0.75 : /[@%]/.test(ch) ? 0.79 : /[Wm]/.test(ch) ? 0.71 : /[Mw&#]/.test(ch) ? 0.64
+    : /[ilIjtf1.,:;'`!| ]/.test(ch) ? 0.31 : /[A-Z0-9]/.test(ch) ? 0.52 : 0.47); }, 0);
+
+/* `opt.scheme` draws a paint layout other than the airline's own, for the picker.
+   `opt.flying` puts the wheels up. */
+function liverySideView(f, px, opt){
   const {g, D, rear, regional, cab, Ln, Lt, L} = sideDims(f), num = lvNum;
-  const r1 = v => +v.toFixed(1);
+  const lv = liveryOf(state), scheme = (opt && opt.scheme) || lv.scheme || "classic", two = !!lv.color2;
+  const solid = scheme === "solid", part = lv.parts || {};
+  const dark = part.body ? lvLum(lvRgb(part.body)) < 0.3 : solid;      // lines on the body are light on a dark one
+  const r1 = v => +v.toFixed(1), P = (x, y) => `${r1(x)} ${r1(y)}`;
   const finH = D * (rear ? 1.55 : regional ? 1.9 : 1.5);
-  const ground = D * (rear ? 1.36 : regional ? 1.42 : 1.5);
+  const up = !!(opt && opt.flying), ground = D * (up ? (rear ? 1.1 : 1.46) : rear ? 1.36 : regional ? 1.42 : 1.5);
   const tt = D * 0.32;                                   // the tail tip's height on the body
 
   // fuselage: crown, tail cone tapering to a small rounded tip, belly sweeping
@@ -177,87 +308,122 @@ function liverySideView(f, px){
   const s = finH / 23, xr = L - D * (rear ? 0.45 : 0.5);
   const fx = xr - 27.4 * s, fy = D * 0.05 - 24 * s;
   const tailFrom = fx + 2 * s + D * 0.2;                  // where the livery sweeps onto the body
+  const cutX = rear ? Ln + cab * 0.84 : L * 0.57;         // where a split livery changes colour
 
   // doors and over-wing exits where the geometry has them; windows between
   const wy = D * 0.36, cut = [], det = [];
+  let nameFrom = Ln + 20;                                 // the name starts behind the front door
   for(const e of (Array.isArray(g.exits) ? g.exits : [])){
     const over = e.type === "III" || e.type === "IV";
     const w = over ? 20 : e.type === "I" ? 26 : 32, h = over ? 34 : Math.min(72, D * 0.7);
     const x = Math.min(Ln + cab - w / 2 - 6, Math.max(Ln + w / 2 + 6, Ln + num(e.x, 0, 1, 0) * cab));
     cut.push([x - w / 2 - 8, x + w / 2 + 8]);
-    det.push(`<rect x="${r1(x - w / 2)}" y="${r1(over ? wy - h / 2 : D * 0.14)}" width="${w}" height="${r1(h)}" rx="${over ? 4 : 6}" class="pl-detail"/>`);
+    if(!over && x < Ln + cab * 0.15) nameFrom = Math.max(nameFrom, x + w / 2 + 14);
+    det.push(`<rect x="${r1(x - w / 2)}" y="${r1(over ? wy - h / 2 : D * 0.14)}" width="${w}" height="${r1(h)}" rx="${over ? 4 : 6}" class="pl-detail${dark || (scheme !== "keel" && scheme !== "retro" && x > tailFrom - D * 0.3) || (scheme === "split" && x > cutX) ? " on-paint" : ""}"/>`
+      + `<rect x="${r1(x - 3.5)}" y="${r1(wy - 6)}" width="7" height="10" rx="3" class="pl-glass"/>`);
   }
   const win = [];
   for(let x = Ln + 30; x < Ln + cab - 24; x += 21)
     if(!cut.some(([a, b]) => x + 9 > a && x < b)) win.push(`<rect x="${r1(x)}" y="${r1(wy - 6)}" width="8.5" height="12.5" rx="4"/>`);
 
-  // wing, belly fairing and gear. The near wing runs aft and up from its root
-  // low on the body (sweep and dihedral), with two flap-track fairings under it.
-  const xw = L * (rear ? 0.42 : 0.3), c = D * (rear ? 1.3 : 1.45);
-  const wy0 = D * 0.7, wy1 = D * 0.84;                   // root leading and trailing edge heights
-  const wing = `M${r1(xw)} ${r1(wy0)} L${r1(xw + c + D * 0.7)} ${r1(D * 0.5)} L${r1(xw + c + D * 1.05)} ${r1(D * 0.52)}`
-    + ` L${r1(xw + c)} ${r1(wy1)} Z`
-    + [0.35, 0.68].map(k => { const x = xw + c + D * 1.05 * k, y = wy1 - (wy1 - D * 0.52) * k;
-        return ` M${r1(x - D * 0.32)} ${r1(y + D * 0.01)} Q${r1(x)} ${r1(y + D * 0.09)} ${r1(x + D * 0.2)} ${r1(y - D * 0.01)} Z`; }).join("");
-  const underWing = x => wy0 + (x - xw) / c * (wy1 - wy0);
-  const fairing = `M${r1(xw - D * 0.25)} ${r1(D * 0.96)} Q${r1(xw + c * 0.5)} ${r1(D * (rear ? 1.06 : 1.12))} ${r1(xw + c + D * 0.35)} ${r1(D * 0.96)} Z`;
+  // the airline's name: small above the windows, or across them on a billboard.
+  // It stops short of the winglet. A name too long to be large goes above the
+  // windows, because small letters with windows through them can't be read.
+  const xw = L * (rear ? 0.42 : 0.3), k = rear ? 0.9 : 1, wx = v => xw + D * v * k;
+  const name = String((state && state.brand) || "").trim(), em = lvTextEm(name) || 1;
+  // Moved, it keeps to the same room: ahead of the winglet, or of the wing's root
+  // once it is low enough to be behind the wing. A name too long for that short
+  // stretch stays above the wing, however low it is dragged.
+  let right = rear ? Ln + cab : wx(1.95); if(scheme === "split") right = Math.min(right, cutX - D * 0.2);
+  const ahead = Math.min(right, xw + D * 0.1), fits = (ahead - nameFrom - D * 0.2) / em >= D * 0.12;
+  const at = lv.nameAt && (fits ? lv.nameAt : Object.assign({}, lv.nameAt, {y: Math.min(lv.nameAt.y, 0.45)})), low = at && at.y > 0.45;
+  const room = (low ? ahead : right) - nameFrom - D * 0.2;
+  const big = scheme === "billboard" && room / em >= D * 0.45;
+  const fs = Math.min(D * (big ? 0.78 : 0.3) * (at ? at.s : 1), D * 0.86, room / em), tall = fs * 0.35;
+  const free = Math.max(0, room - em * fs - (big ? D * 0.1 : 0)), x0 = nameFrom + (big ? D * 0.1 : 0), y0 = D * 0.05 + tall, y1 = D * 0.88 - tall;
+  const ty = at ? y0 + (y1 - y0) * at.y + tall : big ? D * 0.37 + tall : D * 0.285;
+  const title = name && fs > D * 0.08
+    ? `<text x="${r1(x0 + (at ? at.x * free : 0))}" y="${r1(ty)}" class="pl-title${solid && !part.body ? " on-paint" : ""}" data-part="name"`
+      + ` data-free="${r1(free)}" data-drop="${r1(y1 - y0)}" data-y="${((ty - tall - y0) / Math.max(1, y1 - y0)).toFixed(3)}" style="font-size:${r1(fs)}px">${esc(name)}</text>` : "";
+
+  const nx0 = x0 + (at ? at.x * free : 0), under = title && ty - tall * 2 < wy + 6 && ty > wy - 6 ? win.filter(w => { const x = parseFloat(w.slice(9)); return x + 8 > nx0 && x < nx0 + em * fs; }) : [];
+
+  // The near wing, seen from the side: sweep carries the tip aft and dihedral
+  // carries it up, so it lies across the body. Flap-track fairings show only
+  // where they pass the trailing edge. Under-wing types get a winglet.
+  const wing = `M${P(wx(0), D * 0.8)} L${P(wx(1.95), D * 0.52)} L${P(wx(2.3), D * 0.525)} L${P(wx(1.52), D * 0.86)}`
+    + ` Q${P(wx(0.8), D * 0.97)} ${P(wx(0.12), D * 0.87)} Q${P(wx(-0.03), D * 0.84)} ${P(wx(0), D * 0.8)} Z`;
+  const slat = `M${P(wx(0.1), D * 0.835)} L${P(wx(1.99), D * 0.535)}`;
+  const flaps = [0.22, 0.5, 0.76].map(t => { const x = wx(1.52 + 0.78 * t), y = D * (0.86 - 0.335 * t);
+    return `<path d="M${P(x - D * 0.3, y - D * 0.01)} Q${P(x, y + D * 0.1)} ${P(x + D * 0.17, y + D * 0.015)} L${P(x - D * 0.1, y - D * 0.06)} Z" class="pl-metal pl-edge"/>`; }).join("");
+  const winglet = rear ? "" : `<path d="M${P(wx(1.93), D * 0.525)} C${P(wx(2.12), D * 0.5)} ${P(wx(2.2), D * 0.36)} ${P(wx(2.36), D * 0.02)}`
+    + ` L${P(wx(2.47), D * 0.02)} C${P(wx(2.4), D * 0.3)} ${P(wx(2.38), D * 0.45)} ${P(wx(2.3), D * 0.53)} Z" class="${part.winglets ? "pl-winglet" : two ? "pl-trim" : "pl-livery"} pl-edge${solid ? " on-paint" : ""}" data-part="winglets"/>`;
+  const underWing = x => D * (0.87 + 0.03 * Math.min(1, Math.max(0, (x - xw) / D)));
+  const fairing = `M${P(xw - D * 0.25, D * 0.96)} Q${P(xw + D * 0.75, D * (rear ? 1.06 : 1.12))} ${P(xw + D * 1.8, D * 0.96)} Z`;
   const gear = (x, r, top) => `<rect x="${r1(x - D * 0.025)}" y="${r1(top)}" width="${r1(D * 0.05)}" height="${r1(ground - r - top)}" class="pl-metal"/>`
     + `<circle cx="${r1(x)}" cy="${r1(ground - r)}" r="${r1(r)}" class="pl-tyre"/><circle cx="${r1(x)}" cy="${r1(ground - r)}" r="${r1(r * 0.45)}" class="pl-metal"/>`;
   const xm = L * (rear ? 0.55 : 0.47);
 
   // engines: a nacelle in the livery, fattest just behind the intake and
   // tapering to the nozzle, with a metal lip, a dark intake and an exhaust cone
-  const nacelle = (x0, cy, len, d) => `<path d="M${r1(x0 + d * 0.06)} ${r1(cy - d * 0.42)}`
-    + ` C${r1(x0 + len * 0.25)} ${r1(cy - d * 0.53)} ${r1(x0 + len * 0.55)} ${r1(cy - d * 0.52)} ${r1(x0 + len * 0.84)} ${r1(cy - d * 0.34)}`
-    + ` L${r1(x0 + len)} ${r1(cy - d * 0.25)} L${r1(x0 + len)} ${r1(cy + d * 0.25)} L${r1(x0 + len * 0.84)} ${r1(cy + d * 0.34)}`
-    + ` C${r1(x0 + len * 0.55)} ${r1(cy + d * 0.52)} ${r1(x0 + len * 0.25)} ${r1(cy + d * 0.53)} ${r1(x0 + d * 0.06)} ${r1(cy + d * 0.42)}`
-    + ` Q${r1(x0 - d * 0.03)} ${r1(cy)} ${r1(x0 + d * 0.06)} ${r1(cy - d * 0.42)} Z" class="pl-livery pl-edge"/>`
-    + `<path d="M${r1(x0 + d * 0.06)} ${r1(cy - d * 0.42)} Q${r1(x0 - d * 0.03)} ${r1(cy)} ${r1(x0 + d * 0.06)} ${r1(cy + d * 0.42)}`
-    + ` L${r1(x0 + d * 0.24)} ${r1(cy + d * 0.48)} L${r1(x0 + d * 0.24)} ${r1(cy - d * 0.48)} Z" class="pl-metal pl-edge"/>`
-    + `<ellipse cx="${r1(x0 + d * 0.04)}" cy="${r1(cy)}" rx="${r1(d * 0.05)}" ry="${r1(d * 0.34)}" class="pl-glass"/>`
-    + `<path d="M${r1(x0 + len)} ${r1(cy - d * 0.2)} L${r1(x0 + len + d * 0.36)} ${r1(cy)} L${r1(x0 + len)} ${r1(cy + d * 0.2)} Z" class="pl-metal pl-edge"/>`;
+  const nacelle = (x0, cy, len, d) => {
+    const cowl = `M${P(x0 + d * 0.06, cy - d * 0.42)}`
+      + ` C${P(x0 + len * 0.25, cy - d * 0.53)} ${P(x0 + len * 0.55, cy - d * 0.52)} ${P(x0 + len * 0.84, cy - d * 0.34)}`
+      + ` L${P(x0 + len, cy - d * 0.25)} L${P(x0 + len, cy + d * 0.25)} L${P(x0 + len * 0.84, cy + d * 0.34)}`
+      + ` C${P(x0 + len * 0.55, cy + d * 0.52)} ${P(x0 + len * 0.25, cy + d * 0.53)} ${P(x0 + d * 0.06, cy + d * 0.42)}`
+      + ` Q${P(x0 - d * 0.03, cy)} ${P(x0 + d * 0.06, cy - d * 0.42)} Z`;
+    return `<path d="M${P(x0 + len, cy - d * 0.2)} L${P(x0 + len + d * 0.36, cy)} L${P(x0 + len, cy + d * 0.2)} Z" class="pl-metal pl-edge"/>`
+      + `<path d="${cowl}" class="${part.engines ? "pl-engine" : solid && two ? "pl-trim" : "pl-livery"}" data-part="engines"/><path d="${cowl}" style="fill:url(#plShade)"/><path d="${cowl}" class="pl-edge" style="fill:none"/>`
+      + `<path d="M${P(x0 + len * 0.62, cy - d * 0.46)} Q${P(x0 + len * 0.66, cy)} ${P(x0 + len * 0.62, cy + d * 0.46)}" class="pl-hinge"/>`
+      + `<path d="M${P(x0 + d * 0.06, cy - d * 0.42)} Q${P(x0 - d * 0.03, cy)} ${P(x0 + d * 0.06, cy + d * 0.42)}`
+      + ` L${P(x0 + d * 0.24, cy + d * 0.48)} L${P(x0 + d * 0.24, cy - d * 0.48)} Z" class="pl-metal pl-edge"/>`
+      + `<ellipse cx="${r1(x0 + d * 0.04)}" cy="${r1(cy)}" rx="${r1(d * 0.05)}" ry="${r1(d * 0.34)}" class="pl-glass"/>`; };
   let engines;
   if(rear){
     const len = D * 1.25, d = D * 0.5, x0 = L - Lt * 0.78;
-    engines = `<path d="M${r1(x0 + len * 0.3)} ${r1(D * 0.3)} L${r1(x0 + len * 0.8)} ${r1(D * 0.3)} L${r1(x0 + len * 0.9)} ${r1(D * 0.46)} L${r1(x0 + len * 0.25)} ${r1(D * 0.46)} Z" class="pl-belly pl-edge"/>`
+    engines = `<path d="M${P(x0 + len * 0.3, D * 0.3)} L${P(x0 + len * 0.8, D * 0.3)} L${P(x0 + len * 0.9, D * 0.46)} L${P(x0 + len * 0.25, D * 0.46)} Z" class="pl-belly pl-edge"/>`
       + nacelle(x0, D * 0.28, len, d);
   } else {
     // hung forward of the wing on a pylon that meets the wing's underside
-    const len = D * 1.1, d = D * (regional ? 0.55 : 0.52), x0 = xw - D * 0.2, cy = D * 1.12;
+    const len = D * 1.1, d = D * (regional ? 0.55 : 0.52), x0 = xw - D * 0.2, cy = D * 1.14;
     const pa = x0 + len * 0.3, pb = x0 + len * 0.92;
-    engines = `<path d="M${r1(pa)} ${r1(cy - d * 0.45)} L${r1(pa + D * 0.15)} ${r1(underWing(pa + D * 0.15))}`
-      + ` L${r1(pb + D * 0.25)} ${r1(underWing(pb + D * 0.25))} L${r1(pb)} ${r1(cy - d * 0.38)} Z" class="pl-belly pl-edge"/>`
+    engines = `<path d="M${P(pa, cy - d * 0.45)} L${P(pa + D * 0.15, underWing(pa + D * 0.15))}`
+      + ` L${P(pb + D * 0.25, underWing(pb + D * 0.25))} L${P(pb, cy - d * 0.38)} Z" class="pl-belly pl-edge"/>`
       + nacelle(x0, cy, len, d);
   }
   // tail planes: swept back under the fin and short of the tail tip, or across
   // the top of the fin for a T-tail
   const stab = rear
-    ? `M${r1(fx + 16 * s)} ${r1(fy + 1.6 * s)} L${r1(fx + 31 * s)} ${r1(fy + 0.2 * s)} L${r1(fx + 32.5 * s)} ${r1(fy + 1.4 * s)} L${r1(fx + 19 * s)} ${r1(fy + 3 * s)} Z`
-    : `M${r1(L - Lt * 0.92)} ${r1(tt + D * 0.12)} L${r1(L - D * 0.42)} ${r1(tt - D * 0.03)} L${r1(L - D * 0.32)} ${r1(tt + D * 0.03)} L${r1(L - Lt * 0.5)} ${r1(tt + D * 0.17)} Z`;
+    ? `M${P(fx + 16 * s, fy + 1.6 * s)} L${P(fx + 31 * s, fy + 0.2 * s)} L${P(fx + 32.5 * s, fy + 1.4 * s)} L${P(fx + 19 * s, fy + 3 * s)} Z`
+    : `M${P(L - Lt * 0.92, tt + D * 0.12)} L${P(L - D * 0.42, tt - D * 0.03)} L${P(L - D * 0.32, tt + D * 0.03)} L${P(L - Lt * 0.5, tt + D * 0.17)} Z`;
+
+  // the flight deck: a windscreen pane and two side windows
+  const nx = v => Ln * (pt ? 0.1 + v * 0.98 : v);
+  const deck = [[.29, .33, .4, .185, .485, .17, .455, .315], [.5, .31, .525, .165, .655, .145, .665, .295], [.705, .29, .695, .14, .79, .135, .84, .275]]
+    .map(q => `M${P(nx(q[0]), D * q[1])} L${P(nx(q[2]), D * q[3])} L${P(nx(q[4]), D * q[5])} L${P(nx(q[6]), D * q[7])} Z`).join(" ");
 
   const id = "lvBody" + (++lvClipN);
   const top = fy - D * 0.12, vb = `${r1(-D * 0.06)} ${r1(top)} ${r1(L + D * 0.1)} ${r1(ground + D * 0.08 - top)}`;
   return `<svg class="sideview" viewBox="${vb}" width="${px}" role="img" aria-label="${esc((f && f.t) || "Aircraft")} in your livery">`
     + `<defs><clipPath id="${id}"><path d="${body}"/></clipPath></defs>`
-    + `<ellipse cx="${r1(L * 0.5)}" cy="${r1(ground)}" rx="${r1(L * 0.47)}" ry="${r1(D * 0.07)}" class="pl-shadow"/>`
-    + gear(Ln * 1.1, D * 0.1, D * 0.9) + gear(xm, D * 0.15, D * 0.95)
-    + `<path d="${fairing}" class="pl-belly pl-edge"/>`          // under the body, so only its bulge shows
-    + `<use href="#liveryTail" x="${r1(fx)}" y="${r1(fy)}" width="${r1(32 * s)}" height="${r1(24 * s)}"/>`
-    + `<path d="${body}" class="pl-body"/>`
-    + `<g clip-path="url(#${id})">`
-    +   `<rect x="0" y="${r1(D * 0.64)}" width="${r1(L)}" height="${r1(D * 0.4)}" class="pl-belly"/>`
-    +   `<rect x="${r1(Ln * 0.55)}" y="${r1(D * 0.48)}" width="${r1(tailFrom - Ln * 0.55)}" height="${r1(D * 0.04)}" class="pl-livery"/>`
-    +   `<path d="M${r1(tailFrom)} -2 L${r1(L + 2)} -2 L${r1(L + 2)} ${r1(D)} L${r1(tailFrom + D * 1.5)} ${r1(D)} Z" class="pl-livery"/>`
-    + `</g>`
+    + (up ? "" : `<ellipse cx="${r1(L * 0.5)}" cy="${r1(ground)}" rx="${r1(L * 0.47)}" ry="${r1(D * 0.07)}" class="pl-shadow"/>`
+      + gear(Ln * 1.1, D * 0.1, D * 0.9) + gear(xm, D * 0.15, D * 0.95))
+    + `<path d="${fairing}" class="${scheme === "keel" ? "pl-keel" : solid && part.body ? "pl-cover" : "pl-under"} pl-edge" data-part="belly"/>`          // under the body, so only its bulge shows
+    + `<use href="#liveryTail" x="${r1(fx)}" y="${r1(fy)}" width="${r1(32 * s)}" height="${r1(24 * s)}" data-part="tail" data-unit="${s.toFixed(3)}"/>`
+    + `<path d="${body}" class="pl-fuselage" data-part="body"/>`
+    + `<g clip-path="url(#${id})">${paintBody(scheme, two, D, L, Ln, tailFrom, cutX)}`
+    +   `<rect x="-2" y="0" width="${r1(L + 4)}" height="${r1(D)}" style="fill:url(#plShade)"/></g>`
     + `<path d="${body}" class="pl-edge" style="fill:none"/>`
-    + `<g class="pl-glass">${win.join("")}</g>${det.join("")}`
-    + `<path d="M${r1(Ln * 0.33)} ${r1(D * 0.3)} L${r1(Ln * 0.47)} ${r1(D * 0.15)} L${r1(Ln * 0.75)} ${r1(D * 0.09)} L${r1(Ln * 0.77)} ${r1(D * 0.21)} L${r1(Ln * 0.48)} ${r1(D * 0.25)} Z" class="pl-glass"/>`
-    + `<path d="${stab}" class="pl-body pl-edge"/>`
-    + `<path d="${wing}" class="pl-belly pl-edge"/>`
-    + engines
+    // the name goes over the windows, which then show through it faintly: at this
+    // size, letters with dark windows punched through them can't be read
+    + `<g class="pl-glass pl-win">${win.join("")}</g>${title}${under.length ? `<g class="pl-glass" opacity=".22">${under.join("")}</g>` : ""}${det.join("")}`
+    + `<path d="${deck}" class="pl-glass"/>`
+    + `<path d="${stab}" class="${solid ? "pl-cover" : "pl-fuselage"} pl-edge${dark ? " on-paint" : ""}" data-part="body"/>`
+    + (rear ? "" : engines)                                       // under the wing, so the wing covers the pylon
+    + flaps + `<path d="${wing}" class="pl-wing pl-edge"/><path d="${slat}" class="pl-hinge"/>` + winglet
+    + (rear ? engines : "")
     + `</svg>`;
 }
-
 /* Put the livery on the page: the tokens, the fin, the header. Called from
    applyBrand(), so boot, undo, opening a file and starters all get it. */
 function applyLivery(){
@@ -267,21 +433,45 @@ function applyLivery(){
   const light = `--livery:${T.light};--livery-ink:${T.lightInk};--accent:${T.light};--accent-ink:${T.lightInk};--accent-soft:${T.lightSoft}`;
   const dark  = `--livery:${T.dark};--livery-ink:${T.darkInk};--accent:${T.dark};--accent-ink:${T.darkInk};--accent-soft:${T.darkSoft}`;
   // html:root outranks the stylesheet's own :root rules wherever this lands.
-  const css = `html:root{${light};--livery-dark:${T.dark};--livery-dark-ink:${T.darkInk}}`
-    + `@media (prefers-color-scheme: dark){html:root:not([data-theme="light"]){${dark}}}`
-    + `html:root[data-theme="dark"]{${dark}}`;
+  // Marks on the paint are white wherever white can be seen, as on real ones.
+  // The name on a white body: the first colour, unless it is too pale to read
+  // there and the second is not, as on a yellow airline lettered in black.
+  const P = L.parts || {}, ink = c => lvContrast(lvRgb(c), [255, 255, 255]) >= 3 ? "#FFFFFF" : "#1A1206";
+  let lettering = T.darkened && L.color2 && lvContrast(lvRgb(L.color2), [255, 255, 255]) >= 3.8 ? L.color2 : T.light;
+  // On a painted body, whichever of the airline's colours can be read there.
+  if(P.body) lettering = [L.color, L.color2].find(c => c && lvContrast(lvRgb(c), lvRgb(P.body)) >= 2.6) || ink(P.body);
+  let paint = `--paint:${L.color};--paint-ink:${ink(L.color)};--paint-text:${P.name || lettering}` + (L.color2 ? `;--trim:${L.color2}` : "");
+  // Part colours are only written when they are set. Without one the stylesheet
+  // falls back to what the layout gives that part.
+  if(P.body) paint += `;--p-body:${P.body};--body-ink:${ink(P.body)};--p-belly:${lvMix(P.body, "#101820", 0.93)}`;
+  for(const k of ["belly", "engines", "winglets", "name"]) if(P[k]) paint += `;--p-${k}:${P[k]}`;
+  let fin = "", finDark = "";
+  if(P.tail){
+    const t = liveryTones(P.tail);
+    paint += `;--p-tail:${P.tail};--mark:${L.color2 && lvContrast(lvRgb(L.color2), lvRgb(P.tail)) >= 1.5 ? L.color2 : lvContrast(lvRgb(L.color), lvRgb(P.tail)) >= 2 ? L.color : ink(P.tail)}`;
+    fin = `;--fin:${t.light}`; finDark = `;--fin:${t.dark}`;
+  }
+  const css = `html:root{${light}${fin};${paint};--livery-dark:${T.dark};--livery-dark-ink:${T.darkInk}}`
+    + `@media (prefers-color-scheme: dark){html:root:not([data-theme="light"]){${dark}${finDark}}}`
+    + `html:root[data-theme="dark"]{${dark}${finDark}}`;
   let st = document.getElementById("liveryCss");
   if(!st){ st = document.createElement("style"); st.id = "liveryCss"; document.head.appendChild(st); }
   st.textContent = css;
   const sp = document.getElementById("liverySprite");
   if(sp) sp.innerHTML = `<defs><clipPath id="liveryFinClip"><path d="${FIN_PATH}"/></clipPath>`
-    + `<symbol id="liveryFin" viewBox="0 0 24 24"><path d="${FIN_PATH}" style="fill:var(--livery)"/>`
+    + `<symbol id="liveryFin" viewBox="0 0 24 24"><path d="${FIN_PATH}" style="fill:var(--fin, var(--livery))"/>`
     + `<g clip-path="url(#liveryFinClip)">${finMark(L, state.code)}</g></symbol>`
     + `<clipPath id="liveryTailClip"><path d="${TAIL_PATH}"/></clipPath>`
-    + `<symbol id="liveryTail" viewBox="0 0 32 24"><path d="${TAIL_PATH}" class="pl-livery"/>`
-    + `<g clip-path="url(#liveryTailClip)"><g transform="${TAIL_MARK}">${finMark(L, state.code)}</g>`
+    + `<symbol id="liveryTail" viewBox="0 0 32 24"><path d="${TAIL_PATH}" class="pl-tail"/>`
+    + `<g clip-path="url(#liveryTailClip)"><g transform="${tailMark(L)}">${finMark(L, state.code)}</g>`
     + `<path d="M26.2 1 L21.6 24" class="pl-hinge"/></g>`
-    + `<path d="${TAIL_PATH}" class="pl-edge" style="fill:none"/></symbol></defs>`;
+    + `<path d="${TAIL_PATH}" class="pl-edge" style="fill:none"/></symbol>`
+    + `<linearGradient id="plFade" x1="0" y1="0" x2="1" y2="0"><stop offset=".42" style="stop-color:var(--paint)" stop-opacity="0"/>`
+    + `<stop offset=".62" style="stop-color:var(--paint)" stop-opacity=".3"/><stop offset=".86" style="stop-color:var(--paint)"/></linearGradient>`
+    // light from above, for anything round: the body and the engines
+    + `<linearGradient id="plShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/>`
+    + `<stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset=".6" stop-color="#0F1A24" stop-opacity="0"/>`
+    + `<stop offset="1" stop-color="#0F1A24" stop-opacity=".26"/></linearGradient></defs>`;
   const hf = document.getElementById("brandFin");
   if(hf) hf.innerHTML = finUse(22);
 }

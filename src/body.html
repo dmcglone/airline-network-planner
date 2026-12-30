@@ -76,11 +76,8 @@
       </div>
       <div class="scroll"><table id="tRoutes"></table></div>
     </div>
-    <p class="note">Every cell in the gauge columns is editable. Type a number to change frequency, or clear it to drop that
-      aircraft type from the route. The schedule, rotations, fleet count and gate requirements all rebuild on every edit.</p>
-    <p class="note">Routes between two of your own stations are listed in both directions, and the two must match: a turn is
-      flown by one aircraft, so if you set SJC&#8211;LAS to four A320s you need four A320s coming back. Mismatches are
-      auto-balanced for the build and reported on the Checks tab.</p>
+    <p class="note">Type a number in a gauge column to change flights a day, or clear it to drop that aircraft type.
+      <button type="button" class="gterm explain" data-explain="pairs">Why some routes are listed twice</button></p>
   </section>
 
   <section class="pane" id="pane-schedule" role="tabpanel" aria-labelledby="tab-schedule" tabindex="0" hidden>
@@ -108,7 +105,7 @@
 
   <section class="pane" id="pane-rot" role="tabpanel" aria-labelledby="tab-rot" tabindex="0" hidden>
     <div class="panel">
-      <h2>Aircraft rotations <span class="sub" id="rotCount"></span></h2>
+      <h2>Aircraft rotations <span class="sub" id="rotCount"></span> <span class="sub"><button type="button" class="gterm explain" data-explain="rotations">How to read this</button></span></h2>
       <div class="toolbar">
         <button class="btn sm on" id="rotModeTime">Timeline</button>
         <button class="btn sm" id="rotModeTable">Table</button>
@@ -122,16 +119,12 @@
       <div id="rotTimeline"></div>
       <div class="scroll" id="rotTableWrap" hidden><table id="tRot"></table></div>
     </div>
-    <p class="note">Each row is one aircraft's full day, and the day repeats: the routing starts and ends at the same
-      airport. The timeline draws it on a 24-hour clock in the base's local time, so a line that runs past midnight
-      carries on at the left of its own row, and the dotted stretch is the night, labelled with where the aircraft
-      sleeps. A 06:00 departure from a spoke city is only possible because an aircraft slept there. Amber marks an
-      aircraft sitting idle for three hours or more between flights; <b>Least used first</b> puts the emptiest days at the top.</p>
+    <p class="note">Dotted is the night, labelled with where the aircraft sleeps. Amber is three hours or more idle.</p>
   </section>
 
   <section class="pane" id="pane-stations" role="tabpanel" aria-labelledby="tab-stations" tabindex="0" hidden>
     <div class="panel">
-      <h2>Bases <span class="sub">Which airports you base aircraft at, and how each one builds its day</span></h2>
+      <h2>Bases <span class="sub">Which airports you base aircraft at, and how each one builds its day. <button type="button" class="gterm explain" data-explain="roles">What a role changes</button></span></h2>
       <div id="stnRoles"></div>
     </div>
     <div class="panel">
@@ -152,7 +145,7 @@
 
   <section class="pane" id="pane-fleet" role="tabpanel" aria-labelledby="tab-fleet" tabindex="0" hidden>
     <div class="panel">
-      <h2>Fleet <span class="sub">What this schedule needs of each type, against what you own</span></h2>
+      <h2>Fleet <span class="sub">What this schedule needs of each type, against what you own. <button type="button" class="gterm explain" data-explain="spares">How spares work</button></span></h2>
       <div class="hangar" id="hangar"></div>
       <div class="toolbar">
         <button class="btn sm" id="btnMatch">Match what you own to what you need</button>
@@ -164,16 +157,12 @@
       <div class="pad" id="rosterNote"></div>
     </div>
     <div class="panel">
-      <h2>Seatmap <span class="sub">Cabin layout, and the three things that constrain it</span></h2>
+      <h2>Seatmap <span class="sub">Cabin layout, seats and lighting. <button type="button" class="gterm explain" data-explain="cabin">How cabins work</button></span></h2>
       <div id="seatmapPanel"></div>
     </div>
     <div class="panel">
-      <h2>Assumptions <span class="sub">Performance and turn times. Seats are set on the seatmap above.</span></h2>
+      <h2>Assumptions <span class="sub">Performance and turn times. Seats are set on the seatmap above. <button type="button" class="gterm explain" data-explain="block">What these mean</button></span></h2>
       <div class="scroll"><table id="tAssume"></table></div>
-      <div class="pad"><p class="note">Block time = ground time (taxi plus climb and descent allowance) ÷ 60 + great-circle
-        distance ÷ cruise speed. Calibrated so SJC&#8211;LAX blocks about 1h15 and SJC&#8211;EWR about 5h20. Range is a
-        conservative full-payload figure; the A319 sits at 2,700 nm against an Airbus book figure of roughly 3,590 nm at
-        124 seats. Utilization is the target the rotation builder packs toward: raise it and you need fewer tails.</p></div>
     </div>
   </section>
 
@@ -199,7 +188,7 @@
 
   <section class="pane" id="pane-econ" role="tabpanel" aria-labelledby="tab-econ" tabindex="0" hidden>
     <div class="panel">
-      <h2>Unit economics <span class="sub">Derived from the finished schedule. Nothing here feeds back into the engine</span></h2>
+      <h2>Unit economics <span class="sub">Derived from the finished schedule. <button type="button" class="gterm explain" data-explain="money">Where the numbers come from</button></span></h2>
       <div class="pad"><div class="kpis" id="econKpis"></div></div>
     </div>
     <div class="panel" id="econBasesPanel" hidden>
@@ -219,17 +208,13 @@
       <div class="scroll" id="econType"></div>
     </div>
     <div class="panel">
-      <h2>Routes that lose money <span class="sub">Worst 20 on direct contribution</span></h2>
+      <h2>Routes that lose money <span class="sub">Worst 20 on direct contribution. <button type="button" class="gterm explain" data-explain="contribution">What contribution means</button></span></h2>
       <div class="scroll" id="econWorst"></div>
       <p class="note" id="econRouteNote"></p>
     </div>
     <div class="panel">
       <h2>Routes that pay <span class="sub">Best 20 on direct contribution</span></h2>
       <div class="scroll" id="econBest"></div>
-    </div>
-    <div class="panel">
-      <h2>Provenance <span class="sub">What is measured and what is assumed</span></h2>
-      <div class="pad"><p class="note" id="econProvenance"></p></div>
     </div>
   </section>
 
@@ -276,7 +261,7 @@
 
   <section class="pane" id="pane-board" role="tabpanel" aria-labelledby="tab-board" tabindex="0" hidden>
     <div class="panel">
-      <h2>Airport board <span class="sub">Every movement at one airport, with gates assigned from the real aircraft rotations</span></h2>
+      <h2>Airport board <span class="sub">Every movement at one airport, with gates assigned from the real aircraft rotations. <button type="button" class="gterm explain" data-explain="gates">How gates are counted</button></span></h2>
       <div class="toolbar">
         <label style="font-size:12.5px;color:var(--ink-2)">Airport</label>
         <span class="ac" style="min-width:270px"><input type="text" id="bAp" class="grow" placeholder="Type a code or city, like PHL or Nashville" autocomplete="off"></span>
@@ -290,11 +275,7 @@
       <div class="fids" id="fidsDep"></div>
       <div class="fids" id="fidsArr"></div>
     </div>
-    <p class="note" style="margin-top:14px">Gates are not decorative. Every aircraft's arrival and its onward departure hold the
-      same gate for the whole ground period, and no two aircraft ever hold a gate at once. The assignment is a graph colouring over
-      the ground periods in the rotations, so the gate count you see is the real requirement. Status is derived from the current
-      clock at that airport. <b>Simulate irregular ops</b> layers a deterministic delay pattern on top; it is off by default and
-      changes nothing in the underlying schedule.</p>
+    <p class="note" style="margin-top:14px"><b>Simulate irregular ops</b> delays some flights on this board and leaves the schedule alone.</p>
   </section>
   <section class="pane" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
     <div class="panel">
@@ -302,7 +283,7 @@
       <div class="pad" id="airlinePanel"></div>
     </div>
     <div class="panel">
-      <h2>Schedule strategy <span class="sub">Bank feed and departure-time rationalisation</span></h2>
+      <h2>Schedule strategy <span class="sub">Bank feed and departure-time rationalisation. <button type="button" class="gterm explain" data-explain="feed">How bank feed works</button></span></h2>
       <div class="pad">
         <div class="k mono" style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-bottom:6px">Morning bank feed</div>
         <div id="feedBoxes" style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px"></div>
@@ -316,13 +297,8 @@
           <span class="dim" style="font-size:12.5px">Tighter packing needs fewer aircraft and gates; wider spacing gives every market a usable spread of times.</span>
         </div>
         <div id="feedStats" style="display:flex;gap:26px;flex-wrap:wrap;margin-bottom:12px"></div>
-        <p class="note">A spoke city earns a morning departure by having an aircraft sleep there overnight. When a station is
-          switched on here, each of its spokes is assigned to whichever enabled station serves it most, and the rotation builder
-          prefers that spoke as its overnight stop, so the aircraft pushes at 05:30 local and lands in time to connect onto the
-          station's bank. <b>MCO is different:</b> it is timed to the 10:00 Caribbean wave rather than a dawn push, and its
-          arrivals are spread over the two hours before it so they don't all need a gate at once.</p>
-        <p class="note">Turning a station off doesn't remove any flying. Those spokes just take whatever times fall out of
-          hub-side packing, which is usually mid-morning or later.</p>
+        <p class="note">Tick a station and aircraft sleep at its spokes, so they land in time for its bank. Turning it off
+          removes no flying.</p>
       </div>
     </div>
     <div class="panel">
@@ -334,7 +310,7 @@
       </div>
     </div>
     <div class="panel">
-      <h2>Demand <span class="sub">What suggestions, the Pax/day column and Add route's first look rank on. Revenue always uses the measured DB1C data where a market has it.</span></h2>
+      <h2>Demand <span class="sub">What suggestions, the Pax/day column and Add route's first look rank on. Revenue always uses the measured DB1C data where a market has it. <button type="button" class="gterm explain" data-explain="markets">Where demand comes from</button></span></h2>
       <div class="toolbar">
         <select id="demSel"></select>
         <button class="btn sm" id="btnImportDemand">Import demand data…</button>

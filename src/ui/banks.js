@@ -104,7 +104,7 @@ function drawBanks(){
     + hubs.map(s => `<button class="btn sm${s === hub ? " on" : ""}" data-bank="${esc(s)}">`
         + `${esc(s)} <span class="dim">${esc(ROLE[s])}</span></button>`).join("")
     + `<span class="dim" style="font-size:12.5px">Minimum connection ${fmt(MCT)} minutes, `
-    + `nothing over ${fmt(Math.round(REV_MAX_CONNECT / 60))} hours counts.</span></div>`;
+    + `nothing over ${fmt(Math.round(REV_MAX_CONNECT / 60))} hours counts. <button type="button" class="gterm explain" data-explain="banks">How banks are drawn</button></span></div>`;
 
   const res = banksAt(hub);
   if(!res || !res.banks.length){
@@ -167,11 +167,5 @@ function drawBanks(){
       + `</div></div>`;
   }).join("");
 
-  host.innerHTML = picker + `<div class="pad">${body}</div>`
-    + `<div class="pad"><p class="note">A departure sits in the bank it is nearest to, which is `
-    + `how a timetable reads: an 08:12 departure belongs to the eight o'clock bank even though `
-    + `it is twelve minutes late to it. Connections are worked out across the whole day rather `
-    + `than within a bank, because a passenger does not care what this view calls their flights. `
-    + `A departure nothing feeds is taking the gate cost of a bank without the reason for `
-    + `one.</p></div>`;
+  host.innerHTML = picker + `<div class="pad">${body}</div>`;
 }

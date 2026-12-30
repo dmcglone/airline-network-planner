@@ -164,9 +164,10 @@ function drawMarketSide(){
 function drawMapSide(){
   const box=$("#mapside");
   if(mapMkt){ drawMarketSide(); return; }
+  if(!mapSel && LIVE.sel!==null && drawFlightSide()) return;
   if(!mapSel){
     const top=M.markets.slice().sort((a,b)=>b.freq-a.freq).slice(0,14);
-    box.innerHTML=`<h3>Busiest markets</h3><p class="note" style="margin:0 0 9px">Click any airport on the map to see its markets and open its board.</p>`
+    box.innerHTML=`<h3>Busiest markets</h3><p class="note" style="margin:0 0 9px">Click an airport to see its markets and open its board, or an aircraft to see its flight.</p>`
       + top.map(m=>`<div class="mkt"><span class="m">${m.a}–${m.b}</span><span>${m.freq} a day<span class="dim"> · ${fmt(m.nm)} nm</span></span></div>`).join("");
     return;
   }
@@ -185,6 +186,56 @@ function drawMapSide(){
   $("#goBoard").onclick=()=>{ boardAp=mapSel; $("#bAp").value=mapSel+" — "+AP[mapSel][0];
     tab="board"; drawTabs(); TABS.forEach(([x])=>$("#pane-"+x).hidden=x!=="board"); draw(); };
   $("#clrSel").onclick=()=>{ mapSel=null; drawMap(); };
+}
+/* ---------- one flight ----------
+   The card beside the map for the aircraft you tapped. Who is on board and what
+   it earns come from the same models as the Economics tab, for this flight on
+   the design day; the clock only moves the aircraft along. */
+const flightAt = (f, now) => mod(now - f.depU, 1440);        // minutes since it left the gate
+function drawFlightSide(){
+  const f = M.flights.find(x=>x.fn===LIVE.sel), box = $("#mapside"); if(!f || !box) return false;
+  const type = state.fleet.find(x=>x.t===f.t), rot = M.rots.find(r=>r.id===f.line), E = econReady();
+  const legs = M.flights.filter(x=>x.line===f.line).sort((a,b)=>a.depX-b.depX);
+  const seats = type ? type.F+type.PE+type.Y : 0;
+  let nums = `<p class="note fl-wait">Working out who is on board…</p>`;
+  if(E){
+    const pax = Math.round(E.rev.boarded.get(f.id)||0), rev = E.rev.legrev.get(f.id)||0, c = E.cost.flights.find(x=>x.f===f || x.f.id===f.id);
+    const net = c ? rev - c.cost.direct : null, est = rev > 0 && (E.rev.estrev.get(f.id)||0)/rev > EST_LIMIT;
+    const cell = (k,v,n,bad) => `<div class="mkt"><span>${k}</span><span class="m${bad?" bad":""}">${v}<small>${n}</small></span></div>`;
+    nums = `<div>` + cell("On board", `${fmt(pax)} of ${fmt(seats)}`, seats ? `${Math.round(pax/seats*100)}% full` : "")
+      + cell("Fares", moneyK(rev), pax ? `${money(rev/pax)} a passenger` : "nobody on board")
+      + (net===null ? cell("After its costs", "—", "no cost figures for this type")
+        : cell("After its costs", moneyK(net), net<0 ? "costs more than it earns" : "before ownership and overhead", net<0)) + `</div>`
+      + (est ? `<p class="note">Most of this flight's demand is estimated, so treat its money as a rough guide.</p>` : "");
+  }
+  const end = (ap, word, t) => `<div><b>${esc(ap)}</b><span>${esc(cityName(ap))}</span><span class="mono">${word} ${hhmm(t)}</span></div>`;
+  box.innerHTML = `<div class="fl" data-flfn="${f.fn}"><div class="fl-top"><h3>${esc(flightNo(f.fn))}</h3><span class="chip">${esc(f.t)}</span>`
+    + `<button class="btn sm" id="clrSel" aria-label="Close this flight">Close</button></div>`
+    + `<div class="fl-air">${type ? liverySideView(type, 300, {flying:true}) : ""}</div>`
+    + `<div class="fl-od">${end(f.o, "left", f.dep)}${end(f.d, "arrives", f.arr)}</div>`
+    + `<div class="fl-bar" role="progressbar" aria-label="How far along the flight is" aria-valuemin="0" aria-valuemax="100"><i></i><svg viewBox="-.5 -.5 1 1" aria-hidden="true"><use href="#planeTop" transform="rotate(90)"/></svg></div>`
+    + `<p class="fl-now" aria-live="off"></p>` + nums
+    + `<div class="fl-day"><span class="k">This aircraft today</span>${legs.map(x=>
+        `<button class="fl-leg${x===f?" on":""}" data-flgo="${x.fn}"${x===f?` aria-current="true"`:""}><span class="mono">${hhmm(x.dep)}</span><b>${esc(x.o)}–${esc(x.d)}</b><span class="dim">${hrsHM(x.blkMin/60)}</span></button>`).join("")}</div>`
+    + (rot ? `<p class="note">${hrsHM(rot.block)} of flying, then overnight at ${esc(cityName(rot.ron))}. Times are local.</p>` : "")
+    + `<button class="btn sm" id="flSeats">Look inside</button></div>`;
+  $("#clrSel").onclick = ()=>{ LIVE.sel=null; drawMapSide(); drawPlanes(); };
+  $("#flSeats").onclick = ()=>{ smType=f.t; smAdding=false; smRenaming=false; goTab("fleet"); const p=$("#cvHost")||$("#seatmapPanel"); if(p) p.scrollIntoView({block:"start"}); };
+  box.querySelectorAll("[data-flgo]").forEach(b=>b.onclick=()=>{ LIVE.sel=+b.dataset.flgo; drawMapSide(); drawPlanes(); });
+  tickFlightSide(liveClock());
+  if(!E) scheduleEcon();
+  return true;
+}
+/* The parts of the card that follow the clock. */
+function tickFlightSide(now){
+  const el = $("#mapside .fl"); if(!el) return;
+  if(+el.dataset.flfn !== LIVE.sel || (econReady() && el.querySelector(".fl-wait"))){ drawMapSide(); return; }
+  const f = M.flights.find(x=>x.fn===LIVE.sel); if(!f) return;
+  const t = flightAt(f, now), up = t < f.blkMin, fr = up ? t/f.blkMin : t - f.blkMin < 720 ? 1 : 0, left = Math.max(1, Math.round(f.blkMin - t));
+  const bar = el.querySelector(".fl-bar"); bar.style.setProperty("--fr", (fr*100).toFixed(2)+"%"); bar.setAttribute("aria-valuenow", Math.round(fr*100));
+  const say = up ? `<b>${left >= 60 ? hrsHM(left/60) : left+" min"}</b> to run, ${fmt(Math.round(f.nm*fr))} of ${fmt(Math.round(f.nm))} nm`
+    : fr ? `<b>Landed</b> at ${hhmm(f.arr)}` : `<b>Leaves</b> at ${hhmm(f.dep)}`;
+  const p = el.querySelector(".fl-now"); if(p.innerHTML !== say) p.innerHTML = say;
 }
 /* ---------- live traffic ---------- */
 // left: minutes of simulated time still to play, for a run that stops itself
@@ -241,6 +292,7 @@ function drawPlanes(){
     + (scoped ? ` <span style="opacity:.7">of ${fmt(all.length)} network-wide</span> · `
               : ` · ${fmt(M.totals.tails-all.length)} on the ground · `)
     + `${fmt(list.reduce((s,a)=>s+a.f.nm,0))} nm in the air`;
+  tickFlightSide(now);
 }
 function liveTick(){
   if(LIVE.clock!==null && LIVE.speed>0){
@@ -301,23 +353,12 @@ function liveStart(dt){ LIVE.dt=dt||0.25; clearInterval(LIVE.timer); LIVE.timer=
     if(pl){ const fn=+pl.dataset.fn;
       LIVE.sel = LIVE.sel===fn ? null : fn;
       if(mapMkt){ mapMkt=null; drawMap(); }
-      const f=M.flights.find(x=>x.fn===fn);
-      if(f && LIVE.sel){ mapSel=null; drawMapSide();
-        const rot=M.rots.find(r=>r.id===f.line);
-        $("#mapside").innerHTML=`<h3>${esc(flightNo(f.fn))}</h3>`
-          +`<p class="note" style="margin:0 0 8px">${f.o} → ${f.d} · ${f.t}<br>${esc(cityName(f.o))} to ${esc(cityName(f.d))}</p>`
-          +(rot?`<div class="mkt"><span>Rotation</span><span class="m">${rot.id}</span></div>`
-            +`<div class="mkt"><span>Block hours today</span><span class="m">${hrsHM(rot.block)}</span></div>`
-            +`<div class="mkt"><span>Legs</span><span class="m">${rot.legs}</span></div>`
-            +`<div class="mkt"><span>Overnights at</span><span class="m">${rot.ron}</span></div>`
-            +`<p class="note" style="margin-top:9px"><span class="mono">${rot.path}</span></p>`:"")
-          +`<button class="btn sm" id="clrSel" style="margin-top:9px">Clear</button>`;
-        const c=$("#clrSel"); if(c) c.onclick=()=>{ LIVE.sel=null; drawMapSide(); drawPlanes(); };
-      } else drawMapSide();
+      mapSel=null; drawMapSide();
+      if(LIVE.sel && innerWidth<=760) $("#mapside").scrollIntoView({behavior:"smooth", block:"nearest"});
       drawPlanes(); return; }
     if(e.target.classList.contains("archit")){       // the panel says it all; a tap leaves no stray hover tip
       mapMkt=e.target.dataset.a+"|"+e.target.dataset.b; mapSel=null; LIVE.sel=null; tip.hidden=true; drawMap(); drawPlanes(); }
-    else if(e.target.classList.contains("dot")){ mapSel=e.target.dataset.c; mapMkt=null; drawMap(); }
+    else if(e.target.classList.contains("dot")){ mapSel=e.target.dataset.c; mapMkt=null; LIVE.sel=null; drawMap(); }
     else if(e.target.tagName==="svg"){ mapSel=null; mapMkt=null; drawMap(); }
   });
   svg.addEventListener("wheel",e=>{

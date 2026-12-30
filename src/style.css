@@ -5,10 +5,11 @@
   --steel:#2F6F97; --steel-soft:#E4EEF4;
   /* the airline's livery; livery.js overrides these from state */
   --livery:#C56A12; --livery-ink:#FFFFFF; --livery-dark:#E8971F; --livery-dark-ink:#1A1206;
+  --paint:#C56A12; --paint-ink:#FFFFFF; --paint-text:#C56A12;
   --cabin-f:#C56A12;
   /* an aircraft drawn side on: white in either theme, as real ones are */
   --plane-body:#FBFCFD; --plane-belly:#DCE2E7; --plane-line:#6E7B86; --plane-glass:#25313B;
-  --plane-metal:#AEB8C0; --plane-tyre:#2A3036; --plane-shadow:rgba(15,26,36,.10);
+  --plane-metal:#AEB8C0; --plane-wing:#C9D1D7; --plane-tyre:#2A3036; --plane-shadow:rgba(15,26,36,.10);
   --ok:#2A7A52; --ok-soft:#E2F0E8; --warn:#A87310; --warn-soft:#FAEFD8; --bad:#B23A32; --bad-soft:#FAE6E4;
   --shadow:0 1px 2px rgba(15,26,36,.06),0 4px 14px rgba(15,26,36,.05);
   --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -23,7 +24,7 @@
   --steel:#6FAED6; --steel-soft:#182A36;
   --livery:#E8971F; --livery-ink:#1A1206; --cabin-f:#E8971F;
   --plane-body:#E4E9EE; --plane-belly:#B5C0C9; --plane-line:#4F5C67; --plane-glass:#1A232B;
-  --plane-metal:#8E9AA4; --plane-tyre:#0E1215; --plane-shadow:rgba(0,0,0,.35);
+  --plane-metal:#8E9AA4; --plane-wing:#A3AEB7; --plane-tyre:#0E1215; --plane-shadow:rgba(0,0,0,.35);
   --ok:#5FBF8B; --ok-soft:#132A20; --warn:#DFA53A; --warn-soft:#2A2113; --bad:#E4736A; --bad-soft:#2C1917;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 16px rgba(0,0,0,.3);
 }}
@@ -34,7 +35,7 @@
   --steel:#6FAED6; --steel-soft:#182A36;
   --livery:#E8971F; --livery-ink:#1A1206; --cabin-f:#E8971F;
   --plane-body:#E4E9EE; --plane-belly:#B5C0C9; --plane-line:#4F5C67; --plane-glass:#1A232B;
-  --plane-metal:#8E9AA4; --plane-tyre:#0E1215; --plane-shadow:rgba(0,0,0,.35);
+  --plane-metal:#8E9AA4; --plane-wing:#A3AEB7; --plane-tyre:#0E1215; --plane-shadow:rgba(0,0,0,.35);
   --ok:#5FBF8B; --ok-soft:#132A20; --warn:#DFA53A; --warn-soft:#2A2113; --bad:#E4736A; --bad-soft:#2C1917;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 16px rgba(0,0,0,.3);
 }
@@ -218,6 +219,18 @@ tfoot td{padding:8px 10px;border-top:1px solid var(--line);font-weight:600;backg
 .tip b{font-family:var(--mono)}
 .mapside{padding:14px;overflow:auto;max-height:min(72vh,760px)}
 .mapside h3{font-size:16px;margin-bottom:3px}
+/* the card for one flight */
+.fl{ display:grid; gap:10px } .fl-top{ display:flex; align-items:center; gap:8px } .fl-top h3{ margin:0; font-size:19px } .fl-top .btn{ margin-left:auto }
+.fl-air{ padding:8px 4px 6px; border-radius:8px; background:linear-gradient(color-mix(in srgb, var(--steel) 24%, var(--surface)), transparent) } .fl-air .sideview{ width:100% }
+.fl-od{ display:flex; justify-content:space-between; gap:12px } .fl-od div{ display:grid; min-width:0 } .fl-od div:last-child{ text-align:right }
+.fl-od b{ font-family:var(--disp); font-size:34px; font-weight:700; line-height:1 } .fl-od span{ font-size:12px; color:var(--ink-2) }
+.fl-bar{ --fr:0%; position:relative; height:4px; margin:8px 9px 6px; border-radius:2px; background:var(--line) } .fl-bar i{ position:absolute; inset:0 auto 0 0; width:var(--fr); border-radius:2px; background:var(--accent) }
+.fl-bar svg{ position:absolute; left:var(--fr); top:50%; width:20px; height:20px; transform:translate(-50%,-50%); fill:var(--accent) }
+.fl-now{ margin:0; font-size:12.5px; color:var(--ink-2) } .fl-now b{ color:var(--ink) }
+.fl .mkt .m{ text-align:right } .fl .mkt .m small{ display:block; font-family:var(--sans); font-size:11px; color:var(--ink-3) } .fl .mkt .m.bad{ color:var(--bad) }
+.fl-day{ display:grid; gap:2px } .fl-day .k{ font-size:12px; color:var(--ink-3); margin-bottom:3px }
+.fl-leg{ display:grid; grid-template-columns:48px 1fr auto; gap:8px; align-items:center; padding:5px 8px; border:0; border-left:3px solid transparent; border-radius:4px; background:none; color:var(--ink); font:inherit; font-size:12.5px; text-align:left; cursor:pointer }
+.fl-leg:hover{ background:var(--surface-2) } .fl-leg.on{ border-left-color:var(--accent); background:var(--surface-2) } .fl > .btn{ justify-self:start }
 /* A phone's map is a narrow box: a tall one left a wide network a strip in the
    middle, and the legend sat on top of what was left. After the base map rules,
    so it wins. */
@@ -278,14 +291,24 @@ td.code .fin{ margin-right:5px }
 /* the Board is always dark, so it always takes the dark tone */
 .fids .fin{ --livery:var(--livery-dark); --livery-ink:var(--livery-dark-ink); margin-right:7px; vertical-align:-3px }
 .sideview{ display:block; max-width:100%; height:auto }
+/* an aircraft wears the colour as picked; the toned one is for text on the page */
+.sideview, .smplane{ --livery:var(--paint); --livery-ink:var(--paint-ink) }
 /* an aircraft side on (livery.js). Plain classes, because the tail is drawn once
    in the sprite and only placed in each view. Hairlines stay a pixel wide at
    any size. */
 .pl-body{ fill:var(--plane-body) } .pl-belly{ fill:var(--plane-belly) } .pl-livery{ fill:var(--livery) }
 .pl-glass{ fill:var(--plane-glass) } .pl-metal{ fill:var(--plane-metal) } .pl-tyre{ fill:var(--plane-tyre) }
-.pl-shadow{ fill:var(--plane-shadow) }
+.pl-shadow{ fill:var(--plane-shadow) } .pl-trim{ fill:var(--trim, var(--livery)) } .pl-wing{ fill:var(--plane-wing) }
+.pl-trimline{ fill:none; stroke:var(--trim, color-mix(in srgb, var(--livery) 45%, var(--plane-body))) }
+/* parts with a colour of their own fall back to what the layout gives them */
+.pl-fuselage{ fill:var(--p-body, var(--plane-body)) } .pl-cover{ fill:var(--p-body, var(--livery)) } .pl-under{ fill:var(--p-belly, var(--plane-belly)) }
+.pl-keel{ fill:var(--p-belly, var(--livery)) } .pl-tail{ fill:var(--p-tail, var(--livery)) } .pl-engine{ fill:var(--p-engines, var(--livery)) } .pl-winglet{ fill:var(--p-winglets, var(--livery)) }
+.pl-stripe{ fill:none; stroke:var(--livery) }
+.pl-title{ fill:var(--paint-text); font-family:var(--disp); font-weight:700; letter-spacing:.01em }
+.pl-title.on-paint{ fill:var(--p-name, var(--livery-ink)) }
+.pl-win rect{ stroke:rgba(255,255,255,.4); stroke-width:.6px; vector-effect:non-scaling-stroke }
 .pl-edge,.pl-detail{ stroke:var(--plane-line); stroke-width:1px; vector-effect:non-scaling-stroke; stroke-linejoin:round }
-.pl-detail{ fill:none; opacity:.6 }
+.pl-detail{ fill:none; opacity:.6 } .on-paint.pl-detail, .on-paint.pl-edge{ stroke:var(--body-ink, var(--livery-ink)) } .on-paint.pl-edge{ stroke-opacity:.55 }
 .pl-hinge{ fill:none; stroke:rgba(0,0,0,.18); stroke-width:1px; vector-effect:non-scaling-stroke }
 /* the hangar: the fleet side on and to scale, standing on one ground line. On a
    phone the line scrolls sideways rather than stacking into a screenful. */
@@ -302,13 +325,44 @@ td.code .fin{ margin-right:5px }
 .hg-s{ font-size:11.5px; color:var(--ink-3) } .hg-s.bad{ color:var(--bad) }
 @media (max-width:760px){ .hangar{ flex-wrap:nowrap; overflow-x:auto; gap:22px; padding:12px 12px 10px } .hg-a{ flex:none } }
 .sm-side{ padding-bottom:0 }
-.sm-side .sideview{ max-width:440px }
+.sm-side .sideview{ max-width:min(440px, 100%) }
+
+/* the seat map. On a phone it keeps a readable size and scrolls sideways. */
+.sm-scroll{ overflow-x:auto }
+.smplane{ display:block; height:auto; min-width:860px }
+.smplane text{ font-family:var(--sans) } .smplane text.mono{ font-family:var(--mono) }
+.sm-lab{ paint-order:stroke; stroke:var(--surface); stroke-width:3px; stroke-linejoin:round }
+.sm-seat{ cursor:pointer } .sm-seat:hover{ filter:brightness(1.12) saturate(1.3) }
+.sm-seat.on{ filter:drop-shadow(0 0 2.5px var(--accent)) saturate(1.6) }
+/* the grips that move a cabin's edge */
+.sm-edge{ cursor:ew-resize; touch-action:none; outline:none }
+.sm-edge .sm-grip{ stroke:var(--surface); stroke-width:1px } .sm-edge:hover .sm-grip, .sm-edge.on .sm-grip{ stroke:var(--ink); stroke-width:1.4px }
+.sm-edge:focus-visible .sm-grip{ stroke:var(--accent); stroke-width:2.6px }
+/* the cabin in 3D, and the choice of seats */
+.cv-stage{ position:relative; aspect-ratio:16/9; max-height:min(68vh, 640px); width:100%; border-radius:8px; overflow:hidden; background:#1B232B; cursor:grab; touch-action:pan-y; outline-offset:2px }
+.cv-stage:active{ cursor:grabbing } .cv-stage canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; opacity:0; transition:opacity .25s } .cv-stage.ready canvas{ opacity:1 }
+.cv-stage.off{ aspect-ratio:auto; background:var(--surface-2); cursor:default } .cv-stage.off .cv-cap{ display:none }
+.cv-note{ margin:0; font-size:12.5px; color:var(--ink-2); max-width:74ch } .cv-stage.off .cv-note{ padding:14px 16px }
+.cv.flat .cv-bar, .cv.flat .cv-pic{ display:none }
+.cv-stage.wait{ aspect-ratio:auto; min-height:120px; background:var(--surface-2); cursor:default; display:grid; place-items:center } .cv-stage.wait canvas, .cv-stage.wait .cv-cap{ display:none } .cv-stage.wait .cv-note{ padding:16px; text-align:center }
+.cv-cap{ position:absolute; left:10px; bottom:10px; padding:4px 9px; border-radius:6px; background:rgba(12,18,24,.72); color:#fff; font-size:12px; pointer-events:none }
+.cv-bar{ display:flex; flex-wrap:wrap; gap:8px 16px; margin:10px 0 18px } .cv-set{ display:inline-flex; flex-wrap:wrap; gap:6px }
+.cv-groups{ display:grid; gap:18px 22px; grid-template-columns:repeat(auto-fit, minmax(min(300px, 100%), 1fr)); margin-bottom:16px }
+.cv-head{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:7px; font-size:13px } .cv-head label{ display:flex; flex-direction:row; align-items:center; gap:5px; font-size:12px; color:var(--ink-2) }
+.cv-cards{ display:grid; grid-template-columns:repeat(auto-fill, minmax(138px, 1fr)); gap:8px }
+.cv-seat{ display:flex; flex-direction:column; align-items:stretch; gap:2px; padding:0 0 8px; text-align:left; font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:8px; overflow:hidden; cursor:pointer }
+.cv-seat:hover{ border-color:var(--ink-3) } .cv-seat.on{ border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+.cv-pic{ display:block; aspect-ratio:312/216; background:#E9EDF0 } .cv-pic img{ display:block; width:100%; height:100%; object-fit:cover }
+.cv-seat b, .cv-seat .cv-spec, .cv-seat .cv-say{ padding:0 9px; font-size:12.5px } .cv-seat b{ padding-top:6px } .cv-seat .cv-spec{ font-size:11.5px } .cv-seat .cv-say{ font-size:11.5px; color:var(--ink-2); line-height:1.4 }
+.cv .lv-custom{ display:inline-flex; flex-direction:row; align-items:center; gap:6px; font-size:12px; color:var(--ink-2) }
+.cv-lights{ margin:0 0 18px } .cv-lights .lv-row{ margin-bottom:9px } .cv .cv-lights input[type=range]{ width:130px; height:auto; border:0 } .cv-lights output{ min-width:34px; font-variant-numeric:tabular-nums }
+.cv-mood{ display:inline-flex; align-items:center; gap:6px } .cv-mood i{ width:14px; height:14px; border-radius:50%; box-shadow:0 0 0 1px var(--line) }
 
 /* livery settings */
 .livery{ display:grid; grid-template-columns:minmax(0,560px) minmax(260px,1fr); gap:18px 26px; align-items:start;
   padding:14px 16px 16px; border-top:1px solid var(--line-2) }
 .lv-row{ display:flex; gap:12px; align-items:center; margin:0 0 12px; flex-wrap:wrap }
-.lv-l{ width:72px; font-size:12px; color:var(--ink-3) }
+.lv-l{ width:88px; font-size:12px; color:var(--ink-3) }
 .lv-sws, .lv-mks, .lv-logo{ display:flex; gap:7px; flex-wrap:wrap; align-items:center }
 .lv-sw{ width:26px; height:26px; border-radius:50%; border:2px solid var(--surface); box-shadow:0 0 0 1px var(--line);
   cursor:pointer; padding:0 }
@@ -319,7 +373,18 @@ td.code .fin{ margin-right:5px }
 .lv-custom input{ width:32px; height:26px; padding:0; border:1px solid var(--line); border-radius:6px; background:none; cursor:pointer }
 .lv-mk{ display:inline-flex; flex-direction:column; align-items:center; gap:2px; padding:5px 8px }
 .lv-mk span{ font-size:11px }
-.lv-logo .dim{ font-size:12px }
+.lv-none{ height:26px; padding:0 9px; font-size:12px }
+/* paint layouts, each shown on the aircraft */
+.lv-pts{ display:grid; grid-template-columns:repeat(auto-fill, minmax(88px, 1fr)); gap:7px; flex:1 1 300px; min-width:0 }
+.lv-view{ display:grid; gap:14px; align-content:start }
+.lv-view .sideview *{ pointer-events:none } .lv-view .sideview [data-part]{ pointer-events:auto; cursor:pointer }
+.lv-view .sideview [data-part=name], .lv-view .sideview use[data-part=tail]{ cursor:grab; touch-action:none } .lv-view .sideview [data-part]:hover{ filter:brightness(1.07) }
+.lv-tools{ display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; font-size:12px }
+.lv-partbox{ display:grid; gap:8px; flex:1 1 300px; min-width:0 } .lv-part i{ display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px; box-shadow:0 0 0 1px var(--line) }
+#airlinePanel .lv-size{ display:inline-flex; flex-direction:row; align-items:center; gap:8px; font:inherit; font-size:12px; letter-spacing:0; text-transform:none; color:var(--ink-2) } .lv-size input{ width:150px } .lv-hint{ font-size:12px }
+.lv-pt{ display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 6px 5px }
+.lv-pt span{ font-size:11px }
+.lv-logo{ flex:1 1 300px } .lv-logo .dim{ font-size:12px; flex:1 1 180px }
 @media (max-width:900px){ .livery{ grid-template-columns:1fr } }
 
 /* missions: three objectives, a star each */
@@ -534,6 +599,8 @@ td.code .fin{ margin-right:5px }
 
 /* a term you can look up, without turning the prose into a link farm */
 .gterm{ all:unset; cursor:help; border-bottom:1px dotted var(--ink-3); }
+.gterm.explain{ cursor:pointer }
+.panel[id^=explain-]{ scroll-margin-top:110px } .panel[id^=explain-]:focus{ outline:none }
 .gterm:hover{ color:var(--accent); border-bottom-color:var(--accent); }
 .gterm:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 .gloss-row.gloss-hit{ background:color-mix(in srgb, var(--accent) 12%, transparent); }

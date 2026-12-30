@@ -76,6 +76,19 @@ function rawPremium(f){
   return v / tot;
 }
 
+/* A type's fare index: what its average seat is worth against the fleet's, 1.0
+   being average. Taken over the flights the type flies, because a flat bed is
+   worth more on a long one; `nm` stands in for a type that flies nothing. It
+   reads the cabin it is given rather than SPEC, so the designer can price a
+   cabin while it is still being dragged. `mean` is flightPremiums().mean. */
+function fareIndex(f, F, mean, nm){
+  const tot = (+f.F||0) + (+f.PE||0) + (+f.Y||0); if(!tot || !(mean > 0)) return null;
+  const at = d => ["F","PE","Y"].reduce((a, c) => a + seatMult(c, seatKindOf(f.geom, c), d)*(+f[c]||0), 0)/tot;
+  let n = 0, s = 0;
+  for(const x of F) if(x.t === f.t){ n++; s += at(x.nm); }
+  return (n ? s/n : at(nm || 0))/mean;
+}
+
 const isIntl = (o,d) => (AP[o] && AP[o][5]) !== "United States"
                      || (AP[d] && AP[d][5]) !== "United States";
 

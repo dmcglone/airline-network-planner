@@ -53,6 +53,9 @@ src/
   engine.js         the schedule builder: legs -> turns -> rotations
   validate.js       the ten checks, re-derived independently of the engine
   suggest.js        fix / fill / grow
+  seatmap.js        cabin rules: seats, exits, monuments, seat designs
+  cabin3d.js        the cabin in 3D (WebGL2, no library): shapes, light, camera
+  livery.js         colours, paint layouts and the aircraft drawn side on
   ui/               one file per tab, plus render.js and events.js
   data/
     airports.json   2,715 airports in the Americas and Europe (tools/airports.py): name, city, lat/lon, UTC offset, country
@@ -112,9 +115,16 @@ site where anyone plans their own network under their own airline's name; that
 only works if nothing about any particular airline is welded into the engine.
 
 To plan a different airline, edit `src/data/config.json` (start with `brand`,
-whose `livery` sets the starting colour and tail mark), `fleet.json` and
+whose `livery` sets the starting colours, paint layout and tail mark), `fleet.json` and
 `stations.json`, put its routes in `network.json`, and rebuild. Nothing in
 `src/*.js` needs to change. Players can change the livery in Settings.
+
+The six lighting scenes are `CABIN_LIGHTS` in `src/livery.js`. An airline stores the
+scene it wears and only the colours and brightness it has changed.
+
+The cabin view needs a browser with WebGL2. Without a graphics card it waits for
+a click before drawing, and without WebGL2 it says so and the seat choices stay.
+`verify.py` draws it in a second browser that renders in software.
 
 ## Verifying a change
 

@@ -59,14 +59,12 @@ function drawRoster(){
     +`<td class="num dim">${fmt(T.asm/1e6,1)}m</td></tr>`));
   const short=F.filter(f=>f.short>0);
   if(!short.length){
-    $("#rosterNote").innerHTML=`<p class="note">You own enough of every type to fly this schedule. <b>Needed</b> is the
-      rotations plus spares; hover it to see the ${fmt(T.pinned)}-aircraft baseline fleet, the requirement when the fleet was
-      last pinned. Spares are carried on top of the rotations at the ratio set under Settings, and are assigned to no flying.</p>`;
+    $("#rosterNote").innerHTML=`<p class="note">You own enough of every type to fly this schedule. <b>Needed</b> is
+      rotations plus spares. The spare ratio is under Settings.</p>`;
     return;
   }
   $("#rosterNote").innerHTML=`<p class="note"><b>${fmt(T.shortRots)} rotation${T.shortRots===1?"":"s"} cannot be flown</b>,
-    covering ${fmt(T.shortFlights)} flights a day, with the aircraft you own. The least productive rotations of each short type are the ones that fall out first:
-    they are listed below with the flying they carry, so you can see what you would actually be cancelling.</p>`
+    covering ${fmt(T.shortFlights)} flights a day, with the aircraft you own. The least productive ones drop out first:</p>`
     + short.map(f=>`<div style="margin-top:10px"><div class="k mono" style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--bad)">${f.t}, ${f.short} short</div>`
       + f.uncovered.map(r=>`<div class="mkt"><span class="m">${r.id}</span><span class="dim">${r.path}</span><span>${hrsHM(r.block)} · ${r.legs} legs</span></div>`).join("")
       + `</div>`).join("");

@@ -4,9 +4,12 @@
    numbers the Assumptions table edits; pitch and abreast live in `geom` and
    are edited only here.
 
-   Changing a seat count rebuilds, because seats change what the revenue model
-   can carry. Changing pitch or abreast does not: they are cabin geometry, and
-   the engine has no opinion about them, so those redraw this panel only.
+   Changing a seat count or the kind of seat rebuilds, because both change what
+   the revenue model carries and charges. Pitch, a seat's design and its screen
+   do not: nothing outside this panel reads them, so those redraw it and save.
+
+   The edges between cabins can be dragged. While one moves, the drawing and the
+   numbers are of a trial cabin; the aircraft changes when it is let go.
 
    Violations are reported, never enforced. Same posture as validate.js — the
    tool says what is wrong with a cabin and leaves the decision alone. */
@@ -14,7 +17,6 @@
 let smType = null;                       // which type is on the drawing board
 
 
-const SM_MAX_SEAT_GROWTH = 1.6;   // a First seat is wider, not twice as wide
 // First has its own colour: the accent follows the airline's livery, and a cabin
 // should not turn red because the airline did.
 const SM_CABIN_FILL = {F:"var(--cabin-f)", PE:"var(--steel)", Y:"var(--ink-3)"};
@@ -28,6 +30,18 @@ function smFleet(){ return state.fleet.find(f=>f.t===smType) || state.fleet[0]; 
    built, and floor() gives that without a special case. */
 const smSplit = ab => [Math.floor(ab/2), ab - Math.floor(ab/2)];
 
+/* Seat letters, from the left side. Six across is A to F. A narrower cabin keeps
+   the letters that say where the seat is, so a window is A or F and an aisle C
+   or D whatever the cabin: 2-2 is A C, D F and a pair of suites A, F. Five and
+   three across run in order, as they do on an A220 and an ERJ. */
+const SM_LETTERS = {6:"ABCDEF", 5:"ABCDE", 4:"ACDF", 3:"ABC", 2:"AF"};
+const smLetter = (ab, i) => (SM_LETTERS[ab] || "ABCDEFGHJK")[i] || "";
+/* Where a seat is, in words. `i` counts from the left window. */
+function smPlace(ab, i){
+  const [l] = smSplit(ab), win = i === 0 || i === ab-1, ais = i === l-1 || i === l;
+  return win && ais ? "window and aisle" : win ? "window" : ais ? "aisle" : "middle";
+}
+
 /* Where the wing crosses the cabin. Overwing exits sit at the wing, so their
    mean locates it; without any, fall back to mid-cabin. */
 function smWingAt(exits){
@@ -36,91 +50,137 @@ function smWingAt(exits){
   return three.reduce((a,e)=>a+e.x, 0)/three.length;
 }
 
+const SM_PX = 0.62;                                   // drawing units per inch of cabin
+const SM_SEAT_W = 14, SM_GAP = 2.6, SM_AISLE = 16;
+/* The body across, and the nose and tail drawn ahead of and behind the cabin. */
+function smBody(ab){
+  const h = ab*(SM_SEAT_W+SM_GAP) - SM_GAP + SM_AISLE + 20;
+  return {h, nose: h*(ab <= 4 ? 0.95 : 0.72), tail: h*(ab <= 4 ? 1.5 : 1.05)};
+}
+/* How deep each kind of seat is, front of cushion to back of backrest, in
+   inches. The rest of the pitch is drawn as what it is: legroom. */
+const SM_DEPTH = {standard:21, recliner:27};
+
 function smSvg(L, f){
-  const PX = 0.62;
-  const seatW = 14, seatGap = 2.6, aisle = 15;
-  const padL = 30, padR = 34;
+  const PX = SM_PX, r1 = v => +v.toFixed(1);
   const maxAb = Math.max(...CABINS.map(c=>L.abreast[c]||0), 1);
-  const bodyH = maxAb*(seatW+seatGap) - seatGap + aisle + 18;
-  const capLen = L.cabinLength*PX;
-  const wingSpan = 46, topPad = 46 + wingSpan, botPad = 34 + wingSpan;
-  // three stacked label lanes above the fuselage, so an exit marker and a
-  // cabin name can never land on the same pixels
-  const yExit = () => cy - bodyH/2 - 38, yRate = () => cy - bodyH/2 - 29,
-        yName = () => cy - bodyH/2 - 17, yBand = () => cy - bodyH/2 - 9;
-  // Every type is drawn to ONE scale, set by the longest cabin in the fleet.
+  const B = smBody(maxAb), bodyH = B.h, hb = bodyH/2;
+  const capLen = L.cabinLength*PX, wingSpan = 58;
+  // Every type is drawn to ONE scale, set by the longest aircraft in the fleet.
   // Sizing each SVG to its own aircraft and letting the panel scale it down to
   // fit means the LONGEST aeroplane is shrunk the most, so a short type renders
   // with bigger seats than a long one. That is exactly backwards, and it makes
   // two types impossible to compare by eye.
-  const fleetMaxCabin = Math.max(...state.fleet.map(x=>(x.geom&&x.geom.cabinLength)||0),
-                                 L.cabinLength);
-  const W = fleetMaxCabin*PX + padL + padR, H = bodyH + topPad + botPad;
-  const cy = topPad + bodyH/2, x0 = padL;
+  const lenOf = (cab, ab) => { const b = smBody(ab); return cab*PX + b.nose + b.tail; };
+  const W = Math.max(lenOf(L.cabinLength, maxAb), ...state.fleet.map(x=>
+    lenOf((x.geom&&x.geom.cabinLength)||0, Math.max(...Object.values(cabinAbreast(x.geom||{})), 1)))) + 12;
+  const topPad = wingSpan + 6, H = bodyH + topPad*2;
+  const cy = topPad + hb, x0 = 6 + B.nose, x1 = x0 + capLen;
+  const top = cy - hb, bot = cy + hb;
+  const yExit = top - 38, yRate = top - 29, yName = top - 17, yBand = top - 9;
   // The aisle is a feature of the fuselage, not of a cabin. Fix its position
   // from the widest cabin and let every other cabin sit inside that envelope --
   // otherwise a 1-2 First shifts the aisle relative to the 2-2 behind it, which
   // is not something an aeroplane can do.
+  //
+  // The nose points left, so the aircraft's left side is the BOTTOM of the
+  // drawing: seat A, and the single seat of a 1-2.
   const [maxL, maxR] = smSplit(maxAb);
-  const leftBandH  = maxL*(seatW+seatGap) - seatGap;
-  const rightBandH = maxR*(seatW+seatGap) - seatGap;
-  const fTop = cy - (leftBandH + aisle + rightBandH)/2;
-  const aisleBot = fTop + leftBandH + aisle;
-  const p = [];
+  const leftH  = maxL*(SM_SEAT_W+SM_GAP) - SM_GAP, rightH = maxR*(SM_SEAT_W+SM_GAP) - SM_GAP;
+  const fTop = cy - (leftH + SM_AISLE + rightH)/2, fBot = cy + (leftH + SM_AISLE + rightH)/2;
+  const aisleTop = fTop + rightH, aisleBot = aisleTop + SM_AISLE, aisleMid = (aisleTop + aisleBot)/2;
+  const n = ++lvClipN, p = [], defs = [];
+  const lv = liveryOf(state), solid = lv.scheme === "solid";
+  const rear = !!(f.geom && f.geom.engines === "rear");
 
-  // --- wing under the fuselage
-  const wx = x0 + smWingAt(L.exits)*capLen, chord = Math.max(60, capLen*0.17);
-  for(const dir of [-1, 1]){
-    const y = cy + dir*(bodyH/2 - 4), tip = y + dir*wingSpan;
-    p.push(`<path d="M${(wx-chord*0.45).toFixed(1)} ${y.toFixed(1)}`
-      + ` L${(wx+chord*0.55).toFixed(1)} ${y.toFixed(1)}`
-      + ` L${(wx+chord*0.30).toFixed(1)} ${tip.toFixed(1)}`
-      + ` L${(wx-chord*0.02).toFixed(1)} ${tip.toFixed(1)}Z"`
-      + ` fill="var(--line-2)" stroke="var(--line)" stroke-width="1"/>`);
+  // --- wings and engines, under the body. The wing is far longer than the
+  // drawing is tall, so it fades out rather than ending somewhere it does not.
+  const wx = x0 + smWingAt(L.exits)*capLen, chord = bodyH*1.2;
+  for(const d of [-1, 1]){
+    const y = cy + d*(hb-3), tip = cy + d*(hb+wingSpan+6);
+    defs.push(`<linearGradient id="smWing${n}${d<0?"a":"b"}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${r1(y)}" y2="${r1(tip)}">`
+      + `<stop offset="0" stop-color="var(--plane-wing)" stop-opacity=".6"/><stop offset=".35" stop-color="var(--plane-wing)" stop-opacity=".28"/>`
+      + `<stop offset="1" stop-color="var(--plane-wing)" stop-opacity="0"/></linearGradient>`);
+    p.push(`<path d="M${r1(wx-chord*0.62)} ${r1(y)} L${r1(wx-chord*0.62+(wingSpan+9)*0.85)} ${r1(tip)}`
+      + ` L${r1(wx+chord*0.52)} ${r1(tip)} L${r1(wx+chord*0.5)} ${r1(y)} Z" fill="url(#smWing${n}${d<0?"a":"b"})"/>`);
+    if(rear){                                          // ERJ and CRJ: a nacelle either side of the tail
+      const ex = x1 + B.tail*0.02, ey = cy + d*(hb*0.86+9), el = B.tail*0.52;
+      p.push(`<rect x="${r1(ex)}" y="${r1(ey-9)}" width="${r1(el)}" height="18" rx="8" class="pl-livery pl-edge"/>`
+        + `<rect x="${r1(ex)}" y="${r1(ey-8)}" width="4" height="16" rx="2" class="pl-metal"/>`);
+    }
   }
 
-  // --- fuselage
-  const noseR = 30, tailR = 46;
-  const hull = `M${x0-noseR} ${cy}`
-    + ` C${x0-noseR} ${cy-bodyH/2} ${x0-14} ${cy-bodyH/2} ${x0+6} ${cy-bodyH/2}`
-    + ` L${x0+capLen-6} ${cy-bodyH/2}`
-    + ` C${x0+capLen+tailR*0.6} ${cy-bodyH/2} ${x0+capLen+tailR} ${cy-bodyH*0.18} ${x0+capLen+tailR} ${cy}`
-    + ` C${x0+capLen+tailR} ${cy+bodyH*0.18} ${x0+capLen+tailR*0.6} ${cy+bodyH/2} ${x0+capLen-6} ${cy+bodyH/2}`
-    + ` L${x0+6} ${cy+bodyH/2}`
-    + ` C${x0-14} ${cy+bodyH/2} ${x0-noseR} ${cy+bodyH/2} ${x0-noseR} ${cy}Z`;
-  p.push(`<path d="${hull}" fill="var(--surface-2)" stroke="var(--line)" stroke-width="1.5"/>`);
-  // The livery, seen from above: a painted tail cone and a cheatline down each
-  // side. Drawn before the cabin, so seats, monuments and exits sit on top.
-  const hid = "smHull" + (++lvClipN), span = capLen + noseR + tailR;
-  p.push(`<clipPath id="${hid}"><path d="${hull}"/></clipPath><g clip-path="url(#${hid})">`
-    + `<rect x="${x0+capLen-4}" y="${cy-bodyH/2}" width="${tailR+8}" height="${bodyH}" style="fill:var(--livery);opacity:.9"/>`
-    + `<rect x="${x0-noseR}" y="${cy-bodyH/2}" width="${span}" height="3.5" style="fill:var(--livery)"/>`
-    + `<rect x="${x0-noseR}" y="${cy+bodyH/2-3.5}" width="${span}" height="3.5" style="fill:var(--livery)"/></g>`);
+  // --- the body, from above: skin, flight deck glass, tail planes and fin
+  const nx = x0 - B.nose, tx = x1 + B.tail, blunt = maxAb > 4;
+  const hull = `M${r1(nx)} ${r1(cy)} C${r1(nx)} ${r1(cy-hb*(blunt?0.72:0.42))} ${r1(nx+B.nose*(blunt?0.36:0.42))} ${r1(top)} ${r1(x0)} ${r1(top)}`
+    + ` L${r1(x1)} ${r1(top)} C${r1(x1+B.tail*0.42)} ${r1(top)} ${r1(tx-B.tail*0.12)} ${r1(cy-hb*0.34)} ${r1(tx)} ${r1(cy-hb*0.1)}`
+    + ` Q${r1(tx+4)} ${r1(cy)} ${r1(tx)} ${r1(cy+hb*0.1)}`
+    + ` C${r1(tx-B.tail*0.12)} ${r1(cy+hb*0.34)} ${r1(x1+B.tail*0.42)} ${r1(bot)} ${r1(x1)} ${r1(bot)}`
+    + ` L${r1(x0)} ${r1(bot)} C${r1(nx+B.nose*(blunt?0.36:0.42))} ${r1(bot)} ${r1(nx)} ${r1(cy+hb*(blunt?0.72:0.42))} ${r1(nx)} ${r1(cy)} Z`;
+  defs.push(`<clipPath id="smHull${n}"><path d="${hull}"/></clipPath>`);
+  const plane = d => `M${r1(tx-B.tail*0.52)} ${r1(cy+d*hb*0.3)} L${r1(tx-B.tail*0.14)} ${r1(cy+d*hb*1.02)}`
+    + ` L${r1(tx+1)} ${r1(cy+d*hb*1.02)} L${r1(tx-B.tail*0.1)} ${r1(cy+d*hb*0.12)} Z`;
+  if(!rear) p.push(`<path d="${plane(-1)} ${plane(1)}" class="pl-wing pl-edge"/>`);
+  const tailAt = x1 + B.tail*0.1;
+  p.push(`<path d="${hull}" class="pl-fuselage"/><g clip-path="url(#smHull${n})">`
+    + (solid ? `<rect x="${r1(nx)}" y="${r1(top)}" width="${r1(tx-nx+8)}" height="${r1(bodyH)}" class="pl-cover"/>`
+      : `<path d="M${r1(tailAt)} ${r1(top)} Q${r1(tailAt+B.tail*0.34)} ${r1(cy)} ${r1(tailAt)} ${r1(bot)} L${r1(tx+8)} ${r1(bot)} L${r1(tx+8)} ${r1(top)} Z" class="pl-tail"/>`)
+    + `</g><path d="${hull}" class="pl-edge" style="fill:none"/>`);
+  if(rear) p.push(`<path d="${plane(-1)} ${plane(1)}" class="pl-wing pl-edge"/>`);   // a T-tail sits over the body
+  // the fin, edge on, is the one part that takes the trim
+  p.push(`<path d="M${r1(tx-B.tail*0.72)} ${r1(cy)} Q${r1(tx-B.tail*0.4)} ${r1(cy-4)} ${r1(tx-2)} ${r1(cy-1.6)} L${r1(tx-2)} ${r1(cy+1.6)}`
+    + ` Q${r1(tx-B.tail*0.4)} ${r1(cy+4)} ${r1(tx-B.tail*0.72)} ${r1(cy)} Z" style="fill:var(--mark, var(--trim, var(--livery-ink)));opacity:.9"/>`);
+  // the windscreen: two panes each side of the centreline, wrapping aft
+  const gx = nx + B.nose*(blunt?0.2:0.34), gw = B.nose*(blunt?0.17:0.15);
+  for(const d of [-1, 1])
+    p.push(`<path d="M${r1(gx)} ${r1(cy+d*1.2)} L${r1(gx+gw)} ${r1(cy+d*1.2)} L${r1(gx+gw*1.35)} ${r1(cy+d*hb*0.32)} L${r1(gx+gw*0.3)} ${r1(cy+d*hb*0.32)} Z`
+      + ` M${r1(gx+gw*0.45)} ${r1(cy+d*hb*0.36)} L${r1(gx+gw*1.45)} ${r1(cy+d*hb*0.36)} L${r1(gx+gw*2.3)} ${r1(cy+d*hb*0.6)} L${r1(gx+gw*1.35)} ${r1(cy+d*hb*0.6)} Z" class="pl-glass"/>`);
 
-  // --- blockers: monuments as quiet neutral blocks, passageways marked.
-  // An earlier version split each monument into coloured lavatory and galley
-  // units with glyphs. It was busier than the seats it sits between, and the
-  // lavatory blue collided with premium economy. The drawing's job is to show
-  // where seats can and cannot go; the monument only has to read as "not here".
-  const MON_LABEL = {galley:"GALLEY", lav:"LAV · GALLEY", closet:"CLOSET"};
-  for(const b of L.blockers){
-    const bx = x0 + b.a*PX, bw = (b.b - b.a)*PX;
-    if(b.kind === "door"){
-      p.push(`<rect x="${bx.toFixed(1)}" y="${(cy-bodyH/2+7).toFixed(1)}" width="${bw.toFixed(1)}"`
-        + ` height="${bodyH-14}" fill="var(--ok)" fill-opacity="0.10"/>`
-        + `<line x1="${bx.toFixed(1)}" y1="${(cy-bodyH/2+7).toFixed(1)}" x2="${bx.toFixed(1)}"`
-        + ` y2="${(cy+bodyH/2-7).toFixed(1)}" stroke="var(--ok)" stroke-width="0.8" stroke-dasharray="3 2"/>`
-        + `<line x1="${(bx+bw).toFixed(1)}" y1="${(cy-bodyH/2+7).toFixed(1)}" x2="${(bx+bw).toFixed(1)}"`
-        + ` y2="${(cy+bodyH/2-7).toFixed(1)}" stroke="var(--ok)" stroke-width="0.8" stroke-dasharray="3 2"/>`);
-      continue;
-    }
-    p.push(`<rect x="${bx.toFixed(1)}" y="${(cy-bodyH/2+7).toFixed(1)}" width="${bw.toFixed(1)}"`
-      + ` height="${bodyH-14}" rx="3" fill="var(--line-2)" stroke="var(--line)"`
-      + ` stroke-dasharray="2.5 2.5"/>`);
-    if(bw > 24)
-      p.push(`<text x="${(bx+bw/2).toFixed(1)}" y="${(cy+3).toFixed(1)}" text-anchor="middle"`
-        + ` font-size="8" letter-spacing="0.8" fill="var(--ink-3)"`
-        + ` transform="rotate(-90 ${(bx+bw/2).toFixed(1)} ${cy.toFixed(1)})">${MON_LABEL[b.kind]||""}</text>`);
+  // --- the cabin: the roof taken off between the first and last bulkhead
+  const wall = 6.5;
+  p.push(`<rect x="${r1(x0)}" y="${r1(top+wall)}" width="${r1(capLen)}" height="${r1(bodyH-wall*2)}" rx="3"`
+    + ` fill="var(--surface-2)" stroke="var(--plane-line)" stroke-width=".8" stroke-opacity=".6"/>`);
+  // windows along both walls, one every 21 inches
+  for(const y of [top + wall/2, bot - wall/2])
+    p.push(`<line x1="${r1(x0+30*PX)}" x2="${r1(x1-24*PX)}" y1="${r1(y)}" y2="${r1(y)}" stroke="var(--plane-glass)" stroke-width="2.2"`
+      + ` stroke-dasharray="5.3 7.72" opacity=".75"/>`);
+
+  // --- a faint floor under each cabin, so where one ends and the next starts
+  // reads before the seats do
+  for(const cb of L.cabins){
+    const rs = L.rows.filter(r=>r.c===cb.c); if(!rs.length) continue;
+    const a = x0 + rs[0].x*PX, z = x0 + (rs[rs.length-1].x + rs[rs.length-1].pitch)*PX;
+    p.push(`<rect x="${r1(a)}" y="${r1(top+wall+.5)}" width="${r1(z-a)}" height="${r1(bodyH-wall*2-1)}" fill="${SM_CABIN_FILL[cb.c]}" fill-opacity=".07"/>`);
+  }
+
+  // --- monuments as quiet neutral blocks either side of the aisle, and the
+  // passageway at each floor-level door. An earlier version drew lavatory and
+  // galley units with glyphs. It was busier than the seats it sits between. The
+  // drawing's job is to show where seats can and cannot go; a monument only has
+  // to read as "not here".
+  const y0 = top + wall + 2, yz = bot - wall - 2;
+  for(const m of ((f.geom && f.geom.monuments) || [])){
+    const a = Math.max(0, (m.x||0)*L.cabinLength), z = Math.min(L.cabinLength, a + (m.len||0)), bw = (z-a)*PX;
+    if(!(bw > 0)) continue;
+    // [name on the right side, name on the left side], front to back. The forward
+    // lavatory is on the left; a long aft block is lavatories, then the galley.
+    const units = m.kind === "galley" ? [["GALLEY", m.lavs > 0 ? "LAV" : "GALLEY"]]
+      : m.kind === "closet" ? [["CLOSET", "CLOSET"]]
+      : m.kind === "lav" ? (bw > 40 ? [["LAV", "LAV"], ["GALLEY", "GALLEY"]] : [["LAV", "LAV"]]) : [["", ""]];
+    const uw = bw/units.length;
+    units.forEach((names, u) => [[y0, aisleTop-1], [aisleBot+1, yz]].forEach(([ya, yb], s) => {
+      const ux = x0 + a*PX + u*uw, mx = ux + uw/2, my = (ya+yb)/2;
+      p.push(`<rect x="${r1(ux+.4)}" y="${r1(ya)}" width="${r1(uw-.8)}" height="${r1(yb-ya)}" rx="3" fill="var(--line-2)" stroke="var(--line)"/>`);
+      if(uw > 12 && names[s] && names[s].length*5 < yb-ya)          // a name that would spill out is left off
+        p.push(`<text x="${r1(mx)}" y="${r1(my+2.4)}" text-anchor="middle" font-size="6.8" letter-spacing=".4" fill="var(--ink-3)"`
+          + ` transform="rotate(-90 ${r1(mx)} ${r1(my)})">${names[s]}</text>`);
+    }));
+  }
+  for(const e of L.exits){
+    if(!isFloorExit(e.type)) continue;
+    const at = e.x*L.cabinLength, a = x0 + Math.max(0, at-PASSAGE_IN/2)*PX, z = x0 + Math.min(L.cabinLength, at+PASSAGE_IN/2)*PX;
+    p.push(`<rect x="${r1(a)}" y="${r1(top+wall)}" width="${r1(z-a)}" height="${r1(bodyH-wall*2)}" fill="var(--surface-2)"/>`
+      + `<rect x="${r1(a)}" y="${r1(top+wall)}" width="${r1(z-a)}" height="${r1(bodyH-wall*2)}" fill="var(--ok)" fill-opacity=".16"/>`);
   }
 
   // --- a sheared tile necessarily reaches past its own pitch, so the last
@@ -128,20 +188,37 @@ function smSvg(L, f){
   // lie-flat cabin to its own extent.
   const clipIds = {};
   for(const cb of L.cabins){
-    if(!cb.rows || SEAT_KIND[L.kinds[cb.c]] === undefined) continue;
-    if(!SEAT_KIND[L.kinds[cb.c]].footwell) continue;
+    if(!cb.rows || !(SEAT_KIND[L.kinds[cb.c]] || {}).footwell) continue;
     const rs = L.rows.filter(r=>r.c===cb.c); if(!rs.length) continue;
     const last = rs[rs.length-1];
     // include the run-out, or the clip slices the aft-most suite in half
-    const ro = (SEAT_KIND[L.kinds[cb.c]] || {}).runout || 0;
+    const ro = SEAT_KIND[L.kinds[cb.c]].runout || 0;
     const cx0 = x0 + rs[0].x*PX, cx1 = x0 + (last.x + last.pitch + ro)*PX;
-    const id = `smclip-${esc(f.t)}-${cb.c}`.replace(/[^A-Za-z0-9-]/g, "");
-    clipIds[cb.c] = id;
-    p.push(`<clipPath id="${id}"><rect x="${cx0.toFixed(1)}" y="${(cy-bodyH/2).toFixed(1)}"`
-      + ` width="${(cx1-cx0).toFixed(1)}" height="${bodyH}"/></clipPath>`);
+    clipIds[cb.c] = `smSuite${n}${cb.c}`;
+    defs.push(`<clipPath id="${clipIds[cb.c]}"><rect x="${r1(cx0)}" y="${r1(top)}" width="${r1(cx1-cx0)}" height="${r1(bodyH)}"/></clipPath>`);
   }
 
+  // --- one drawing per size of seat, placed many times. The nose is left, so
+  // the cushion is left, the backrest right, and the legroom ahead of both.
+  const kinds = {};
+  const chair = (c, kind, w, h) => {
+    const key = `${c}${kind}${r1(w)}x${r1(h)}`;
+    if(kinds[key]) return kinds[key];
+    const id = kinds[key] = `smSeat${n}n${Object.keys(kinds).length}`, col = SM_CABIN_FILL[c], rc = kind === "recliner";
+    const arm = rc ? 2.7 : 1.7, back = Math.max(2.6, w*(rc ? 0.3 : 0.27)), soft = c === "Y" ? 0.38 : 0.6;
+    defs.push(`<g id="${id}">`
+      + (rc ? `<rect x="${r1(w*0.02)}" y="${r1(arm+1.2)}" width="${r1(w*0.24)}" height="${r1(h-arm*2-2.4)}" rx="2" fill="${col}" fill-opacity=".34"/>` : "")
+      + `<rect x="${r1(rc?w*0.2:0)}" y="${r1(arm*0.7)}" width="${r1(w-back*0.6-(rc?w*0.2:0))}" height="${r1(h-arm*1.4)}" rx="2.6" fill="${col}" fill-opacity="${soft}"/>`
+      + `<rect x="${r1(w*(rc?0.26:0.2))}" y="0" width="${r1(w*(rc?0.62:0.66))}" height="${arm}" rx="${arm/2}" fill="${col}" fill-opacity=".9"/>`
+      + `<rect x="${r1(w*(rc?0.26:0.2))}" y="${r1(h-arm)}" width="${r1(w*(rc?0.62:0.66))}" height="${arm}" rx="${arm/2}" fill="${col}" fill-opacity=".9"/>`
+      + `<rect x="${r1(w-back)}" y=".5" width="${r1(back)}" height="${r1(h-1)}" rx="1.8" fill="${col}"/>`
+      + `<rect x="${r1(w-back*0.86)}" y="${r1(h*0.24)}" width="${r1(back*0.62)}" height="${r1(h*0.52)}" rx="1.2" fill="var(--surface)" fill-opacity=".42"/>`
+      + `</g>`);
+    return id;
+  };
+
   // --- seats, from the placed rows
+  const lettered = {};
   for(const r of L.rows){
     const [lft, rgt] = smSplit(r.abreast);
     // The fuselage is a fixed width, so a cabin with fewer seats across has
@@ -153,17 +230,19 @@ function smSvg(L, f){
     // Growth is capped, because the spare width in a real cabin does not all go
     // into the seat -- some of it becomes armrest and aisle clearance. Without
     // the cap the single seat of a 1-2 would draw double-width.
-    const grow = (SEAT_KIND[r.kind] || SEAT_KIND.standard).grow;
-    const sizeSide = (band, n) => Math.min(seatW*grow, (band - (n-1)*seatGap)/n);
-    const shL = sizeSide(leftBandH,  lft), shR = sizeSide(rightBandH, rgt);
-    const l0 = fTop     + (leftBandH  - (lft*shL + (lft-1)*seatGap))/2;
-    const r0 = aisleBot + (rightBandH - (rgt*shR + (rgt-1)*seatGap))/2;
-    const yOf = i => i < lft ? l0 + i*(shL+seatGap) : r0 + (i-lft)*(shR+seatGap);
-    const shOf = i => i < lft ? shL : shR;
-    const rx = x0 + r.x*PX, w = Math.max(5.5, r.pitch*PX - 4);
     const kind = SEAT_KIND[r.kind] || SEAT_KIND.standard;
+    const sizeSide = (band, k) => Math.min(SM_SEAT_W*kind.grow, (band - (k-1)*SM_GAP)/k);
+    const shL = sizeSide(leftH, lft), shR = sizeSide(rightH, rgt);
+    const l0 = aisleBot + (leftH - (lft*shL + (lft-1)*SM_GAP))/2, r0 = fTop + (rightH - (rgt*shR + (rgt-1)*SM_GAP))/2;
+    // i counts from the left window, which is the bottom of the drawing
+    const yOf = i => i < lft ? l0 + (lft-1-i)*(shL+SM_GAP) : r0 + (r.abreast-1-i)*(shR+SM_GAP);
+    const shOf = i => i < lft ? shL : shR;
+    const rx = x0 + r.x*PX, cell = r.pitch*PX;
+    const tip = i => `<title>${r.num}${smLetter(r.abreast, i)} · ${esc(CABIN_NAME[r.c])} · ${smPlace(r.abreast, i)} · ${fmt(r.pitch)} in pitch`
+      + `${r.atExit ? " · exit row" : ""}</title>`;
     for(let i=0; i<r.seats; i++){
       const sy = yOf(i), sh = shOf(i), col = SM_CABIN_FILL[r.c];
+      let lx, ly = sy + sh/2;                          // where this seat's letter goes
       if(kind.footwell){
         // A lie-flat suite in herringbone. Nose is LEFT, so forward is -x.
         //
@@ -178,117 +257,120 @@ function smSvg(L, f){
         // The shear is mirrored either side of the aisle. That mirroring is
         // the herring's bone: the aisle edge of every suite leads forward, so
         // feet point inboard and heads sit outboard and aft.
-        const outboardUp = i < lft;
-        const skew  = sh * 0.26;                      // a readable angle, not a true 20 degrees
-        const x0 = rx, x1 = rx + w + skew*0.0 + 1.2;
-        const yOut = outboardUp ? sy : sy + sh;
-        const yIn  = outboardUp ? sy + sh : sy;
-        // wall edge trails aft by `skew`; aisle edge leads
-        const oX0 = x0 + skew, oX1 = x1 + skew;
-        const iX0 = x0,        iX1 = x1;
-        const quad = (ax0,ax1,bx1,bx0,inset) => {
-          const t = inset || 0;
-          return `M${(oX0+t).toFixed(1)} ${(yOut + (outboardUp?t:-t)).toFixed(1)}`
-               + ` L${(oX1-t).toFixed(1)} ${(yOut + (outboardUp?t:-t)).toFixed(1)}`
-               + ` L${(iX1-t).toFixed(1)} ${(yIn - (outboardUp?t:-t)).toFixed(1)}`
-               + ` L${(iX0+t).toFixed(1)} ${(yIn - (outboardUp?t:-t)).toFixed(1)}Z`;
-        };
-        const headW = Math.max(3.5, w * 0.30);
-        const footW = Math.max(3, w * 0.26);
-        const hOut = outboardUp ? 1 : -1;
-        p.push(`<g${clipIds[r.c] ? ` clip-path="url(#${clipIds[r.c]})"` : ""}>`
-          // suite shell
-          + `<path d="${quad()}" fill="${col}" fill-opacity="0.42"`
-          + ` stroke="${col}" stroke-opacity="0.75" stroke-width="0.9" stroke-linejoin="round"/>`
-          // the bed, inset inside the same parallelogram
-          + `<path d="${quad(null,null,null,null, sh*0.15)}" fill="${col}" fill-opacity="0.62" stroke="none"/>`
-          // headrest: a small block tucked at the aft-outboard corner, where
-          // the head actually sits. Drawn square rather than sheared — a
-          // full-height diagonal bar here reads as a slash across the suite
-          // rather than as part of it.
-          + `<rect x="${(oX1-headW-1.5).toFixed(1)}"`
-          + ` y="${(outboardUp ? yOut+3 : yOut-3-sh*0.30).toFixed(1)}"`
-          + ` width="${(headW).toFixed(1)}" height="${(sh*0.30).toFixed(1)}" rx="2"`
-          + ` fill="${col}" fill-opacity="0.9" stroke="none"/>`
-          + `</g>`);
-        continue;
+        const up = i >= lft, w = Math.max(5.5, cell - 4), skew = sh*0.26;   // a readable angle, not a true 20 degrees
+        const yOut = up ? sy : sy + sh, yIn = up ? sy + sh : sy, dn = up ? 1 : -1;
+        // a point in the suite: u runs front to back, v from the wall to the aisle
+        const at = (u, v) => `${r1(rx + (w+1.2)*u + skew*(1-v))} ${r1(yOut + (yIn-yOut)*v)}`;
+        const box = (u0, u1, v0, v1) => `M${at(u0,v0)} L${at(u1,v0)} L${at(u1,v1)} L${at(u0,v1)} Z`;
+        p.push(`<g class="sm-seat" data-seat="${r.num}${smLetter(r.abreast, i)}"${clipIds[r.c] ? ` clip-path="url(#${clipIds[r.c]})"` : ""}>${tip(i)}`
+          // the shell, the bed inside it, the pillow at the window end, and the
+          // footwell that narrows to the aisle
+          + `<path d="${box(0,1,0,1)}" fill="${col}" fill-opacity=".3" stroke="${col}" stroke-opacity=".85" stroke-width="1.1" stroke-linejoin="round"/>`
+          + `<path d="${box(.1,.9,.13,.86)}" fill="${col}" fill-opacity=".62" stroke="none"/>`
+          + `<rect x="${r1(rx + w*0.6 + skew*0.82)}" y="${r1(up ? yOut + sh*0.19 : yOut - sh*0.19 - sh*0.26)}" width="${r1(w*0.24)}" height="${r1(sh*0.26)}" rx="2"`
+          + ` fill="var(--surface)" fill-opacity=".8"/>`
+          + `<path d="${box(.1,.34,.62,.86)}" fill="${col}" fill-opacity=".55"/></g>`);
+        lx = rx + w*0.42 + skew*0.5; ly += dn;
+      } else {
+        const w = Math.max(5.5, Math.min(cell - 1.5, (SM_DEPTH[r.kind] || SM_DEPTH.standard)*PX)), sx = rx + cell - w - 0.8;
+        p.push(`<g class="sm-seat" data-seat="${r.num}${smLetter(r.abreast, i)}">${tip(i)}<rect x="${r1(rx)}" y="${r1(sy)}" width="${r1(cell)}" height="${r1(sh)}" fill="none" pointer-events="all"/>`
+          + `<use href="#${chair(r.c, r.kind, w, sh)}" x="${r1(sx)}" y="${r1(sy)}"/></g>`);
+        lx = sx + w*(r.kind === "recliner" ? 0.46 : 0.36);
       }
-      p.push(`<g><rect x="${rx.toFixed(1)}" y="${sy.toFixed(1)}" width="${w.toFixed(1)}"`
-        + ` height="${sh.toFixed(1)}" rx="3" fill="${col}"`
-        + ` fill-opacity="${r.c==="Y"?0.32:0.62}" stroke="${col}"`
-        + ` stroke-opacity="0.55" stroke-width="0.7"/>`
-        + `<rect x="${(rx + w - Math.max(1.6,w*0.16)).toFixed(1)}" y="${sy.toFixed(1)}"`
-        + ` width="${Math.max(1.6,w*0.16).toFixed(1)}"`
-        + ` height="${sh.toFixed(1)}" rx="1.5" fill="${col}" fill-opacity="0.85"/></g>`);
+      // letters on the first row of each cabin, and on no other
+      if(!lettered[r.c])
+        p.push(`<text x="${r1(lx)}" y="${r1(ly+2.4)}" text-anchor="middle" font-size="6.8" font-weight="700" fill="var(--ink)" pointer-events="none">${smLetter(r.abreast, i)}</text>`);
     }
+    lettered[r.c] = true;
     if(r.atExit)
-      p.push(`<rect x="${rx.toFixed(1)}" y="${(fTop-3).toFixed(1)}" width="${w.toFixed(1)}"`
-        + ` height="${leftBandH+aisle+rightBandH+6}" rx="3" fill="none" stroke="var(--ok)" stroke-width="0.8"`
-        + ` stroke-dasharray="2 2" opacity="0.7"/>`);
-    p.push(`<text x="${(rx+w/2).toFixed(1)}" y="${(cy+bodyH/2+13).toFixed(1)}" text-anchor="middle"`
-      + ` font-size="7.5" fill="var(--ink-3)" opacity="${r.num%5===0||r.num===1?1:0.35}">${r.num}</text>`);
+      p.push(`<rect x="${r1(rx)}" y="${r1(fTop-2.5)}" width="${r1(cell)}" height="${r1(fBot-fTop+5)}" rx="3" fill="none" stroke="var(--ok)"`
+        + ` stroke-width=".9" stroke-dasharray="2.5 2" pointer-events="none"/>`);
+    // row numbers down the aisle, where a real map has them
+    p.push(`<text x="${r1(rx+cell/2+1)}" y="${r1(aisleMid+2.7)}" text-anchor="middle" font-size="7.4" fill="var(--ink-2)" pointer-events="none">${r.num}</text>`);
   }
 
   // --- cabin bands, spanning each cabin's placed rows
   for(const cb of L.cabins){
     if(!cb.rows) continue;
     const rs = L.rows.filter(r=>r.c===cb.c);
-    const bx = x0 + rs[0].x*PX;
-    const last = rs[rs.length-1];
-    const bw = (last.x + last.pitch)*PX + x0 - bx;
-    p.push(`<line x1="${bx.toFixed(1)}" y1="${yBand().toFixed(1)}" x2="${(bx+bw).toFixed(1)}"`
-      + ` y2="${yBand().toFixed(1)}" stroke="${SM_CABIN_FILL[cb.c]}" stroke-width="2.5"`
-      + ` stroke-linecap="round" opacity="0.8"/>`);
+    const bx = x0 + rs[0].x*PX, last = rs[rs.length-1], bw = (last.x + last.pitch)*PX + x0 - bx;
+    p.push(`<line x1="${r1(bx+1)}" y1="${r1(yBand)}" x2="${r1(bx+bw-1)}" y2="${r1(yBand)}" stroke="${SM_CABIN_FILL[cb.c]}" stroke-width="2.5" stroke-linecap="round"/>`);
     // Pick the longest label that fits inside the band. A short First cabin
     // used to render its full name across the cabin behind it.
     const opts = [`${CABIN_NAME[cb.c].toUpperCase()} · ${cb.placed}`,
                   `${CABIN_ABBR[cb.c]} · ${cb.placed}`, String(cb.placed)];
     const label = opts.find(o => o.length * 6.1 < bw);
-    if(label)
-      p.push(`<text x="${(bx+bw/2).toFixed(1)}" y="${yName().toFixed(1)}" text-anchor="middle"`
-        + ` font-size="8" letter-spacing="1" fill="${SM_CABIN_FILL[cb.c]}">${esc(label)}</text>`);
+    if(label) p.push(`<text x="${r1(bx+bw/2)}" y="${r1(yName)}" text-anchor="middle" font-size="8" letter-spacing="1" class="sm-lab" style="fill:${SM_CABIN_FILL[cb.c]}">${esc(label)}</text>`);
   }
 
-  // --- exits on top
+  // --- exits on top: the door in each wall, and an arrow out of it
   for(const e of L.exits){
-    const ex = x0 + e.x*capLen, big = e.type !== "III" && e.type !== "IV";
-    const h = big ? 15 : 9;
-    for(const dir of [-1, 1]){
-      const ey = cy + dir*(bodyH/2) - (dir < 0 ? 1.5 : h - 1.5);
-      p.push(`<rect x="${(ex-3.5).toFixed(1)}" y="${ey.toFixed(1)}" width="7" height="${h}"`
-        + ` rx="2" fill="var(--ok)" stroke="var(--surface)" stroke-width="1"/>`);
+    const ex = Math.min(x1-5, Math.max(x0+5, x0 + e.x*capLen)), w = isFloorExit(e.type) ? 13 : 8;
+    for(const d of [-1, 1]){
+      const y = cy + d*hb, o = y + d*3.4;
+      p.push(`<rect x="${r1(ex-w/2)}" y="${r1(d<0 ? y-.8 : y-wall)}" width="${w}" height="${wall+.8}" rx="1.6" fill="var(--ok)"/>`
+        + `<path d="M${r1(ex-3.2)} ${r1(o)} L${r1(ex+3.2)} ${r1(o)} L${r1(ex)} ${r1(o+d*4)} Z" fill="var(--ok)"/>`);
     }
-    p.push(`<text x="${ex.toFixed(1)}" y="${yExit().toFixed(1)}" text-anchor="middle"`
-      + ` font-size="8.5" fill="var(--ok)" class="mono">${esc(String(e.type))}</text>`
-      + `<text x="${ex.toFixed(1)}" y="${yRate().toFixed(1)}" text-anchor="middle"`
-      + ` font-size="7.5" fill="var(--ink-3)" class="mono">${EXIT_RATING[e.type]}</text>`);
+    p.push(`<g><title>Type ${esc(String(e.type))} exit pair, rated ${EXIT_RATING[e.type]} seats in 14 CFR 25.807</title>`
+      + `<text x="${r1(ex)}" y="${r1(yExit)}" text-anchor="middle" font-size="8.5" class="mono sm-lab" style="fill:var(--ok)">${esc(String(e.type))}</text>`
+      + `<text x="${r1(ex)}" y="${r1(yRate)}" text-anchor="middle" font-size="7.5" class="mono sm-lab" style="fill:var(--ink-3)">${EXIT_RATING[e.type]}</text></g>`);
   }
 
-  return `<svg viewBox="0 0 ${Math.round(W)} ${Math.round(H)}" width="100%"`
-    + ` style="max-width:${Math.round(W)}px;height:auto;display:block" role="img"`
+  // --- the edges to drag: a line across the cabin where each one ends, and a
+  // grip under the body. An empty cabin's grip waits where it would open. Grips
+  // that would overlap are pushed apart; their lines stay where they are.
+  const marks = cabinMarks(L), gx3 = CABINS.map(c => x0 + marks[c]*PX);
+  const gp = gx3.slice(), far = 27;
+  for(let k = 1; k < 3; k++) if(gp[k] - gp[k-1] < far) gp[k] = gp[k-1] + far;
+  CABINS.forEach((c, k) => {
+    const gy = bot + 13, col = SM_CABIN_FILL[c], cb = L.cabins.find(x=>x.c===c), n = cb ? cb.placed : 0;
+    const what = `${CABIN_NAME[c]}: ${n} seats. Drag to move where it ends, or use the arrow keys.`;
+    p.push(`<g class="sm-edge" data-smedge="${c}" tabindex="0" role="slider" aria-orientation="horizontal" aria-label="Where ${CABIN_NAME[c].toLowerCase()} ends"`
+      + ` aria-valuemin="0" aria-valuemax="${L.limit}" aria-valuenow="${n}" aria-valuetext="${n} seats"><title>${what}</title>`
+      + `<path d="M${r1(gx3[k])} ${r1(top+wall)} L${r1(gx3[k])} ${r1(bot+5)} L${r1(gp[k])} ${r1(gy)}" fill="none" stroke="${col}" stroke-width="1.6"/>`
+      + `<path d="M${r1(gx3[k])} ${r1(top+wall)} L${r1(gx3[k])} ${r1(bot+5)} L${r1(gp[k])} ${r1(gy)}" fill="none" stroke="transparent" stroke-width="7"/>`
+      + `<rect x="${r1(gp[k]-16)}" y="${r1(gy-5)}" width="32" height="38" fill="transparent"/>`
+      + `<rect x="${r1(gp[k]-12)}" y="${r1(gy)}" width="24" height="15" rx="4.5" class="sm-grip" style="fill:${col}"/>`
+      + `<path d="M${r1(gp[k]-3.5)} ${r1(gy+4)} l-3.5 3.5 l3.5 3.5 M${r1(gp[k]+3.5)} ${r1(gy+4)} l3.5 3.5 l-3.5 3.5" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`
+      + `<text x="${r1(gp[k])}" y="${r1(gy+25)}" text-anchor="middle" font-size="7.6" class="sm-lab" style="fill:${col}">${CABIN_ABBR[c]}</text></g>`);
+  });
+
+  return `<svg class="smplane" data-x0="${r1(x0)}" data-px="${PX}" data-w="${Math.round(W)}" viewBox="0 0 ${Math.round(W)} ${Math.round(H)}" width="100%"`
+    + ` style="max-width:${Math.round(W*1.2)}px" role="img"`
     + ` aria-label="${esc(f.t)} cabin layout, ${L.placed} seats in `
-    + `${L.cabins.filter(c=>c.placed).map(c=>c.placed+" "+CABIN_NAME[c.c]).join(", ")}">${p.join("")}</svg>`;
+    + `${L.cabins.filter(c=>c.placed).map(c=>c.placed+" "+CABIN_NAME[c.c]).join(", ")}"><defs>${defs.join("")}</defs>${p.join("")}</svg>`;
 }
 
 function smLegend(L){
   const key = (col, label) => `<span style="display:inline-flex;align-items:center;gap:6px">`
-    + `<span style="width:11px;height:11px;border-radius:2.5px;background:${col};opacity:.62"></span>`
+    + `<span style="width:11px;height:11px;border-radius:2.5px;background:${col};opacity:.75"></span>`
     + `<span>${esc(label)}</span></span>`;
   const seen = L.rows.map(r=>r.c);
-  return `<div class="dim" style="display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;padding:2px 0 0">`
+  return `<div class="dim" style="display:flex;gap:6px 16px;flex-wrap:wrap;font-size:11.5px;padding:2px 0 0">`
     + CABINS.filter(c=>seen.includes(c)).map(c=>key(SM_CABIN_FILL[c], CABIN_NAME[c])).join("")
-    + (Object.values(L.kinds||{}).includes("lieflat")
-        ? `<span class="dim">Lie-flat suites draw in herringbone, mirrored either side of the aisle</span>` : "")
     + key("var(--ok)", "Exit")
-    + `<span><b>Green band</b> = clear passageway at a floor-level door, which breaks the seating</span>`
-    + `<span><b>Dashed outline</b> = the exit row at an overwing Type III. Rows are aligned to start `
-    + `at the exit, so a seat is never bolted across one</span></div>`;
+    + `<span>Drag the grips to trade one cabin for another. Click a seat to sit in it below.</span>`
+    + `<span><b>Green band</b> = clear passageway at a door</span>`
+    + (L.rows.some(r=>r.atExit) ? `<span><b>Dashed outline</b> = overwing exit row</span>` : "") + `</div>`;
 }
 
 /* ---- the numbers beside it ---- */
+/* What the last change to a cabin did to the airline's result. Seats and seat
+   kinds do not move the schedule, so when nothing but the fleet's cabins changed
+   between two builds, the difference in the result is what the cabin did. */
+let smSeen = null;
+function smEffect(E){
+  if(!E || !E.rev || !E.cost) return null;
+  const op = E.rev.stats.rev - E.cost.totals.allocated;
+  if(smSeen && smSeen.M === M) return {op, by: smSeen.by};
+  const rest = JSON.stringify(Object.assign({}, state, {fleet: state.fleet.map(f => [f.t, f.rng, f.kt, f.gnd, f.turn, f.util]), livery: 0})),
+    cabins = JSON.stringify(state.fleet.map(f => [f.F, f.PE, f.Y, f.geom && f.geom.seat]));
+  const by = smSeen && smSeen.rest === rest && smSeen.cabins !== cabins ? op - smSeen.op : null;
+  smSeen = {M, op, rest, cabins, by};
+  return {op, by};
+}
 function smReadout(L, f){
   const E = econOf(M);
-  const idx = smType ? state.fleet.findIndex(x=>x.t===smType) : 0;
 
   // Seat-mile cost at this type's own average stage. The cost of a departure
   // does not change when seats are added, so every seat added divides the same
@@ -300,11 +382,11 @@ function smReadout(L, f){
     stage = (r && ECON.types[r.f41] && ECON.types[r.f41].obsStage) || 600;
     const blk = (f.gnd + stage/f.kt*60)/60;
     const c = econFlightCost(f.t, blk);
-    if(c && L.seats > 0) casm = c.direct/(L.seats*stage*SM)*100;
-    if(R && R.cabins && R.cabins.mult){
-      const m = R.cabins.mult;
-      prem = (m.F*f.F + m.PE*f.PE + m.Y*f.Y)/Math.max(1, L.seats);
-    }
+    // Landing fees follow the seats, and a cabin being dragged is not SPEC's yet.
+    if(c && L.seats > 0) casm = (c.direct - c.landing + ECON.station.landingPerDep*L.seats/LAND_REF_SEATS)/(L.seats*stage*SM)*100;
+    // Until 30 Dec 2026 this read a field the revenue model stopped returning in
+    // September, so the index was always a dash.
+    if(R && R.cabins) prem = fareIndex(f, M.flights, R.cabins.mean, stage);
   }catch(e){}
 
   const cell = (k, v, note, flag) =>
@@ -325,8 +407,10 @@ function smReadout(L, f){
     + cell("Flight attendants", fmt(L.fa), `next at ${fmt(L.faNext)} seats`, false)
     + cell("Cost per seat-mile", casm!=null ? casm.toFixed(2)+"<small>¢</small>" : "—",
         stage ? `at ${fmt(Math.round(stage))} nm stage` : "", false)
-    + cell("Fare index", prem!=null ? prem.toFixed(3) : "—",
-        prem!=null ? (prem>=1?"above":"below")+" fleet average" : "", false)
+    + cell("Fare index", prem!=null ? prem.toFixed(2) : "—",
+        prem!=null ? (Math.abs(prem-1)<0.005 ? "the fleet average" : (prem>1?"above":"below")+" the fleet's 1.00") : "", false)
+    + (w => w ? cell("Airline's result", moneyK(w.op)+"<small>/day</small>", smDrag ? "let go to work it out"
+        : w.by===null ? "after every cost" : Math.abs(w.by)<50 ? "no change from your last cabin change" : `${w.by<0?"down":"up"} ${moneyK(Math.abs(w.by))} from your last cabin change`, w.op<0) : "")(smEffect(E))
     + `</div>`;
 }
 
@@ -539,11 +623,94 @@ function smRenameForm(f){
     + `</div>`;
 }
 
+/* ---- dragging the edge of a cabin ----
+   Moving an edge trades the cabins either side of it: pull First back and the
+   cabin behind it takes the space. Economy's own edge opens or closes the space
+   at the back. The marks a drag starts from are kept, so dragging out and back
+   again returns the cabin you had. */
+let smDrag = null, smFocus = null;
+
+function smTrial(d, x){
+  const L = d.L, m = Object.assign({}, d.marks), had = L.cabins.find(k=>k.c==="PE").rows > 0;
+  if(d.c === "F"){ m.F = x; m.PE = had ? Math.max(x, m.PE) : x; }
+  else if(d.c === "PE") m.PE = Math.max(m.F, x);
+  else m.Y = x;
+  m.Y = Math.max(m.PE, m.Y);
+  const n = cabinToMarks(d.f, m);
+  // a cabin still on the rows it had keeps its own count, short last row and all
+  for(const k of L.cabins) if(k.rows*L.abreast[k.c] === n[k.c]) n[k.c] = +d.f[k.c] || 0;
+  return n;
+}
+/* Draw the trial cabin: the map, the numbers and the seat counts in the table. */
+function smShow(d, n){
+  if(CABINS.every(c => n[c] === d.now[c])) return;
+  d.now = n;
+  const t = Object.assign({}, d.f, n), L = seatmapLayout(t), host = $("#seatmapPanel");
+  host.querySelector(".sm-scroll").innerHTML = smSvg(L, t);
+  host.querySelector(".sm-read").innerHTML = smReadout(L, t);
+  for(const c of CABINS){ const i = host.querySelector(`input[data-k="${c}"]`); if(i) i.value = n[c]; }
+  const g = host.querySelector(`[data-smedge="${d.c}"]`); if(g) g.classList.add("on");
+}
+const smStart = c => { const f = smFleet(), L = seatmapLayout(f);
+  return {c, f, L, marks: cabinMarks(L), now: {F:+f.F||0, PE:+f.PE||0, Y:+f.Y||0}}; };
+function smFinish(d, keep){
+  const same = CABINS.every(c => d.now[c] === (+d.f[c]||0));
+  if(!keep || same){ drawSeatmap(); return; }
+  Object.assign(d.f, d.now);
+  smFocus = d.c;                                   // the redraw replaces the grip, so give it back the focus
+  rebuild(`${d.f.t} cabin`);
+}
+(function(){
+  const host = $("#seatmapPanel"); if(!host) return;
+  const inch = (box, e) => { const s = box.querySelector("svg"), r = s.getBoundingClientRect();
+    return ((e.clientX - r.left)/r.width*s.dataset.w - s.dataset.x0)/s.dataset.px; };
+  host.addEventListener("pointerdown", e => {
+    const g = e.target.closest && e.target.closest("[data-smedge]"), box = g && g.closest(".sm-scroll");
+    if(!box || e.button > 0) return;
+    e.preventDefault();
+    smDrag = smStart(g.dataset.smedge);
+    smDrag.off = smDrag.marks[smDrag.c] - inch(box, e);      // hold the grip where it was taken
+    g.classList.add("on");
+    // The drawing under the pointer is replaced as it moves. Its box is not.
+    try{ box.setPointerCapture(e.pointerId); }catch(err){}
+    const move = v => { if(smDrag) smShow(smDrag, smTrial(smDrag, Math.max(0, Math.min(smDrag.L.cabinLength, inch(box, v) + smDrag.off)))); };
+    const end = keep => { box.removeEventListener("pointermove", move); box.removeEventListener("pointerup", up);
+      box.removeEventListener("pointercancel", no); document.removeEventListener("keydown", esc1);
+      const d = smDrag; smDrag = null; if(d) smFinish(d, keep); };
+    const up = () => end(true), no = () => end(false), esc1 = v => { if(v.key === "Escape") end(false); };
+    box.addEventListener("pointermove", move); box.addEventListener("pointerup", up);
+    box.addEventListener("pointercancel", no); document.addEventListener("keydown", esc1);
+  });
+  // one row at a time from the keyboard
+  host.addEventListener("keydown", e => {
+    const g = e.target.closest && e.target.closest("[data-smedge]"), way = {ArrowRight:1, ArrowUp:1, ArrowLeft:-1, ArrowDown:-1}[e.key];
+    if(!g || !way || smDrag) return;
+    e.preventDefault();
+    const d = smStart(g.dataset.smedge), step = 10*way;
+    for(let x = d.marks[d.c] + step; x > -step && x < d.L.cabinLength + 20; x += step){
+      const n = smTrial(d, x);
+      if((n[d.c] - d.now[d.c])*way > 0){ smShow(d, n); smFinish(d, true); return; }
+    }
+  });
+})();
+
+/* A change nothing outside this panel reads: saved, one step on Undo, redrawn. */
+function smLook(label){
+  save();
+  if(typeof pushUndo === "function"){ pushUndo(label); markCommitted(); }
+  drawSeatmap();
+}
+
 /* ---- assembly ---- */
 function drawSeatmap(){
   const host = $("#seatmapPanel"); if(!host) return;
   if(!smType || !state.fleet.some(f=>f.t===smType)) smType = state.fleet[0] && state.fleet[0].t;
   const f = smFleet(); if(!f){ host.innerHTML = ""; return; }
+  // Everything here is replaced, so whatever had the focus gets it back at the end.
+  const at = document.activeElement, ds = at && host.contains(at) ? at.dataset : {};
+  const back = smFocus ? `[data-smedge="${smFocus}"]` : ds.smedge ? `[data-smedge="${ds.smedge}"]`
+    : ds.sm ? `[data-sm="${ds.sm}"][data-c="${ds.c}"]` : ds.k ? `input[data-k="${ds.k}"]` : ds.sk ? `[data-sk="${ds.sk}"]` : "";
+  smFocus = null;
   const idx = state.fleet.findIndex(x=>x.t===f.t);
   const L = seatmapLayout(f);
 
@@ -588,31 +755,22 @@ function drawSeatmap(){
   host.innerHTML =
       `<div class="toolbar" style="flex-wrap:wrap">${chips}</div>`
     + `<div class="pad sm-side">${liverySideView(f, 440)}</div>`
-    + `<div class="pad" style="overflow-x:auto">${smSvg(L, f)}${smLegend(L)}</div>`
-    + `<div class="pad">${smReadout(L, f)}</div>`
+    + `<div class="pad"><div class="sm-scroll">${smSvg(L, f)}</div>${smLegend(L)}</div>`
+    + `<div class="pad sm-read">${smReadout(L, f)}</div>`
+    + `<div id="cvHost"></div>`
     + `<div class="toolbar" style="flex-wrap:wrap"><span class="dim" style="font-size:12.5px">Presets</span>`
       + `${presets}${resetBtn}<button class="btn sm" data-rnopen="1">Rename</button>${delBtn}</div>`
     + (smRenaming ? `<div class="pad">${smRenameForm(f)}</div>` : "")
     + `<div class="scroll">${smControls(L, f, idx)}</div>`
-    + bad
-    + `<div class="pad"><p class="note"><b>What constrains a cabin.</b> Length is rows times pitch `
-      + `plus the monuments. The seat limit is the type's published maximum, 180 on an A320 and 220 `
-      + `on an A321, rather than a sum of exit ratings: that sum does not reproduce the published `
-      + `figures, and forcing it to would mean putting the exits somewhere they are not. Crew is `
-      + `14 CFR 121.391, one attendant per fifty seats, which is why cost steps rather than slopes.</p>`
-      + `<p class="note"><b>Exits are geometry here.</b> A floor-level door needs a clear passageway, so `
-      + `the seating breaks at it. An overwing Type III sits beside a seat row instead, and rows are `
-      + `aligned to start at it so a seat is never across an exit. Whatever length is left at the end of `
-      + `a section is too short for a row and is lost, which is why seats do not move smoothly as pitch `
-      + `changes.</p>`
-    + `<p class="note">Adding economy seats always lowers cost per seat-mile, because the cost of a departure `
-      + `does not change when you add a seat. The fare index beside it is the other half. It is the `
-      + `seat-weighted cabin premium from the revenue model, and it falls as the cabin gets denser. Watch `
-      + `both or the answer is always "more seats".</p></div>`;
+    + bad;
+  if(typeof drawCabinView === "function") drawCabinView(f, L);
+  const g = back && host.querySelector(back);
+  if(g){ g.focus({preventScroll:true}); if(g.type === "number"){ const v = g.value; g.value = ""; g.value = v; } }   // caret to the end
 }
 
 /* ---- events ---- */
 function smEvent(t){
+  if(typeof cvEvent === "function" && cvEvent(t)) return true;
   if(t.dataset && t.dataset.smtype){ smType = t.dataset.smtype; smAdding = false; smRenaming = false; drawSeatmap(); return true; }
   if(t.dataset && t.dataset.ntopen){ smAdding = true; smErr = ""; smCostOpen = false; drawSeatmap(); return true; }
   if(t.dataset && t.dataset.ntseed){ smSeed = t.dataset.ntseed; smErr = ""; drawSeatmap(); return true; }
@@ -635,7 +793,7 @@ function smEvent(t){
   if(t.dataset && t.dataset.nt){ return true; }   // other form fields: read on submit
   if(t.dataset && t.dataset.smreset){
     const f = smFleet(), base = f && FLEET_BASE.find(x=>x.t===f.t);
-    if(f && base && base.geom){ f.geom.pitch = JSON.parse(JSON.stringify(base.geom.pitch)); save(); drawSeatmap(); }
+    if(f && base && base.geom){ f.geom.pitch = JSON.parse(JSON.stringify(base.geom.pitch)); smLook(`${f.t} pitch`); }
     return true;
   }
   if(t.dataset && t.dataset.smdel){
@@ -667,7 +825,7 @@ function smEvent(t){
   if(t.dataset && t.dataset.smpreset){
     const p = SM_CABIN_PRESETS.find(x=>x.id===t.dataset.smpreset), f = smFleet();
     if(p && f){ f.geom = f.geom || {}; f.geom.pitch = applyPresetPitch(f.geom, p.pitch);
-                save(); drawSeatmap();
+                smLook(`${f.t} pitch`);
                 toast(`${f.t} set to ${p.pitch.F} / ${p.pitch.PE} / ${p.pitch.Y} inch pitch`); }
     return true;
   }
@@ -679,7 +837,8 @@ function smEvent(t){
     // The pitch that suited a recliner is wrong for a suite and vice versa, so
     // the kind carries its own. Seats across follow automatically.
     f.geom.pitch = Object.assign({}, f.geom.pitch, {[c]: defaultPitchFor(t.value, c)});
-    save(); drawSeatmap();
+    // a suite and a recliner earn different fares, so this is not only a look
+    rebuild(`${f.t} seats`);
     toast(`${f.t} ${CABIN_NAME[c].toLowerCase()} set to ${SEAT_KIND[t.value].label.toLowerCase()}`);
     return true;
   }
@@ -690,8 +849,10 @@ function smEvent(t){
     // as the layout it produces and cannot be typed over.
     if(t.dataset.sm !== "pitch") return true;
     f.geom.pitch = Object.assign({}, f.geom.pitch);
-    f.geom.pitch[t.dataset.c] = Math.max(1, +t.value||0);
-    save(); drawSeatmap();
+    const v = +t.value || 0;
+    if(v < 20 || v > 120) return true;             // half-typed: a 3 on its way to being a 32
+    f.geom.pitch[t.dataset.c] = v;
+    smLook(`${f.t} pitch`);
     return true;
   }
   return false;

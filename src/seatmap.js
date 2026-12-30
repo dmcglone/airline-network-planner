@@ -62,6 +62,33 @@ const CABIN_KINDS = {F:["lieflat","recliner"], PE:["recliner","standard"], Y:["s
    aeroplane, which is not a sensible default for anything. */
 const DEFAULT_KIND = {F:"recliner", PE:"standard", Y:"standard"};
 
+/* The seats on offer. A design is a kind of seat (which sets the layout, the
+   pitch and the fare) plus a shape, and the shape is what the 3D cabin draws.
+   `back` is how deep the backrest is at the knee, in inches. Pitch less that is
+   the room in front of you, so a slim back is worth about two inches of it.
+   Those depths are typical, not any maker's. A design changes no fare beyond
+   its kind: nothing in the fare data says what a nicer seat earns. */
+const SEAT_STYLES = [
+  {id:"club",    cabin:"F",  kind:"recliner", wide:21, back:5, name:"Recliner", note:"A console and a small table between the seats"},
+  {id:"shell",   cabin:"F",  kind:"recliner", wide:21, back:5, name:"Shell recliner", note:"The recliner in a fixed shell, with wings beside your head"},
+  {id:"herring", cabin:"F",  kind:"lieflat",  wide:21, back:0, name:"Lie-flat suite", note:"One each side of the aisle, angled toward it"},
+  {id:"door",    cabin:"F",  kind:"lieflat",  wide:21, back:0, name:"Suite with a door", note:"The lie-flat suite with higher walls and a sliding door"},
+  {id:"legroom", cabin:"PE", kind:"standard", wide:17.5, back:0, name:"Extra legroom", note:"The economy seat, further apart"},
+  {id:"plus",    cabin:"PE", kind:"recliner", wide:19, back:4.5, name:"Wide recliner", note:"Fewer across, with a leg rest"},
+  {id:"slim",    cabin:"Y",  kind:"standard", wide:17.5, back:2, name:"Slimline", note:"A thin, firm back that leaves more room for knees"},
+  {id:"padded",  cabin:"Y",  kind:"standard", wide:17.5, back:4, name:"Padded", note:"Thick cushions and a deeper back"}
+];
+const seatStyleById = id => SEAT_STYLES.find(s => s.id === id);
+/* The design in a cabin. One that does not match the cabin's kind of seat, say
+   after the kind was changed in the table, gives way to that kind's first. */
+function seatStyleOf(geom, c){
+  const kind = seatKindOf(geom, c), s = seatStyleById(geom && geom.style && geom.style[c]);
+  return s && s.cabin === c && s.kind === kind ? s : SEAT_STYLES.find(x => x.cabin === c && x.kind === kind);
+}
+// An extra-legroom seat is the aircraft's economy seat, so it has that one's back.
+const seatBackOf = (geom, c) => { const s = seatStyleOf(geom, c); return s.id === "legroom" ? seatStyleOf(geom, "Y").back : s.back; };
+const hasScreens = (geom, c) => !(geom && geom.screens && geom.screens[c] === 0);
+
 /* Seats across, derived rather than stored. The fuselage fixes how many
    economy seats fit abreast; the seat kind then fixes the rest. Choosing a
    lie-flat suite IS choosing 1-1, so holding abreast as separate data only
@@ -129,6 +156,16 @@ function cleanGeom(g){
   if(g.seat && typeof g.seat === "object"){        // only the kinds a cabin may be
     out.seat = {};
     for(const c of CABINS) if((CABIN_KINDS[c] || []).includes(g.seat[c])) out.seat[c] = g.seat[c];
+  }
+  if(g.style && typeof g.style === "object"){       // and only the designs we have
+    const st = {};
+    for(const c of CABINS){ const s = seatStyleById(g.style[c]); if(s && s.cabin === c) st[c] = s.id; }
+    if(Object.keys(st).length) out.style = st;
+  }
+  if(g.screens && typeof g.screens === "object"){   // on unless switched off
+    const sc = {};
+    for(const c of CABINS) if(g.screens[c] === 0) sc[c] = 0;
+    if(Object.keys(sc).length) out.screens = sc;
   }
   return out;
 }
@@ -304,6 +341,42 @@ function seatmapLayout(f){
           abreast, pitch, fa, faNext:(fa*FA_PER_SEATS)+1,
           kinds: {F:seatKindOf(g,"F"), PE:seatKindOf(g,"PE"), Y:seatKindOf(g,"Y")},
           headroom:lim.limit - seatTotal, violations};
+}
+
+/* The cabin that fills up to three marks: where First, Premium and Economy
+   should each end, in inches from the front. This is the drag handles' half of
+   seatmapLayout() and walks the spans the same way, so what it counts is what
+   that lays out. A row belongs to a cabin when most of it is ahead of the mark. */
+function cabinToMarks(f, marks){
+  const g = f.geom || {}, spans = smSpans(g), abreast = cabinAbreast(g);
+  const pitch = Object.assign({F:36, PE:34, Y:30}, g.pitch || {}), out = {};
+  let si = 0, cursor = spans.length ? spans[0].a : 0;
+  for(const c of CABINS){
+    let rows = 0;
+    for(;;){
+      let s = si, at = cursor, p = 0;
+      for(; s < spans.length; s++, at = s < spans.length ? spans[s].a : at){
+        p = spans[s].exitRow && Math.abs(at - spans[s].a) < 0.5 ? Math.max(pitch[c], EXIT_ROW_PITCH) : pitch[c];
+        if(at + p <= spans[s].b + 0.5) break;
+      }
+      if(s >= spans.length || at + p/2 > marks[c]) break;
+      si = s; cursor = at + p; rows++;
+    }
+    out[c] = rows * Math.max(1, abreast[c]);
+    const ro = (SEAT_KIND[seatKindOf(g, c)] || {}).runout || 0;
+    if(ro && rows && si < spans.length) cursor = Math.min(cursor + ro, spans[si].b);
+  }
+  return out;
+}
+/* Where each cabin ends now. An empty cabin ends where the one ahead of it does. */
+function cabinMarks(L){
+  const out = {}; let end = L.spans.length ? L.spans[0].a : 0;
+  for(const c of CABINS){
+    const rs = L.rows.filter(r => r.c === c);
+    if(rs.length) end = rs[rs.length-1].x + rs[rs.length-1].pitch;
+    out[c] = end;
+  }
+  return out;
 }
 
 /* The most seats this cabin holds at its current economy pitch — every span

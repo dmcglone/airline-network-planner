@@ -127,13 +127,16 @@ CRAFT = """([a, t]) => {
     f.geom = Object.assign({}, f.geom, {cabinLength: a, certifiedMax: a,
         abreast: {F: a, PE: t, Y: a}, pitch: {F: a, PE: t, Y: a},
         exits: [{type: t, x: 0}, {type: 'III', x: a}, {type: 'C', x: 1}],
-        monuments: [{kind: t, x: a, len: t}]});
+        monuments: [{kind: t, x: a, len: t}],
+        seat: {F: t, Y: a}, style: {F: t, PE: a, Y: 'door'}, screens: {F: a, Y: t}});
     const g = JSON.parse(JSON.stringify(f)); g.t = t; st.fleet.push(g);
     st.roster[t] = 1; st.roster.A320 = a; st.pinned.A320 = a;
     st.routes[0].mix[t] = 1; st.routes[0].mix.E175 = a; st.routes[0].dow = a; st.routes[1].red = t;
     st.routes.push({o: t, d: 'DEN', dow: 7, mix: {A320: 1}}, {o: 'DEN', d: t, dow: 7, mix: {A320: 1}});
     st.stations.push(t); st.roles[t] = 'Hub'; st.roles.DEN = t; st.feed[t] = 1;
     st.brand = t; st.code = t; st.spacing = t; st.spare = a; st.redeye = t;
+    st.livery = {color: a, color2: a, scheme: t, mark: t, logo: t, cabin: a, light: a, lights: {night: {ceil: a, wall: t, level: t}, [t]: {level: 50}}, parts: {tail: a, body: t, [t]: '#FFFFFF'},
+        nameAt: {x: a, y: t, s: a}, markAt: {x: t, y: a, s: t}};
     return st; }"""
 
 # Every tab, then the seatmap and the Settings preview for the A320. Nothing may
@@ -150,7 +153,15 @@ TOUR = """() => {
     }
     return {opened: (state.fleet.find(x => x.t === 'A320') || {}).origin === 'user',
             thrown, handlers, imgs,
-            views: document.querySelectorAll('#airlinePanel .sideview, #seatmapPanel .sideview').length}; }"""
+            // 30 Dec 2026: Settings also draws the paint layouts and a second type.
+            // These are the same two views as before: the preview and the seatmap's.
+            views: document.querySelectorAll('#airlinePanel .lv-view > .sideview, #seatmapPanel .sm-side .sideview').length,
+            paints: document.querySelectorAll('#airlinePanel .lv-pt .sideview').length === LIVERY_SCHEMES.length,
+            livery: JSON.stringify(state.livery) === JSON.stringify(LIVERY_DEFAULT),
+            seats: state.fleet.every(x => { const g = x.geom || {};
+              return CABINS.every(c => !g.style || !g.style[c] || (seatStyleById(g.style[c]) || {}).cabin === c)
+                && CABINS.every(c => !g.seat || !g.seat[c] || CABIN_KINDS[c].includes(g.seat[c]))
+                && Object.values(g.screens || {}).every(v => v === 0); })}; }"""
 
 def check_untrusted(b, pg, page_url):
     """Open a crafted airline the three ways one arrives, and prove nothing in it runs.
@@ -213,10 +224,211 @@ def _open_and_tour(sp, errs, how, pg, page_url, crafted):
     r = sp.evaluate(TOUR)
     sp.wait_for_timeout(800)   # long enough for an onload or onerror to have fired
     r["ran"] = sp.evaluate("()=>!!window.__xss")
-    good = r["opened"] and not r["thrown"] and r["views"] == 2 and not r["handlers"] \
+    good = r["opened"] and not r["thrown"] and r["views"] == 2 and r["paints"] and r["livery"] and r["seats"] and not r["handlers"] \
         and not r["imgs"] and not r["ran"] and not errs
     return (how, good, "opened, every tab drawn, no handler in the page, nothing ran" if good
             else json.dumps(r) + (f" page errors: {errs[:2]}" if errs else ""))
+
+
+# Every airframe in the library and the fleet, at each cabin preset and with
+# suites up front, drawn and measured on the page.
+SEATMAPS = """() => {
+    const bad = [], box = document.createElement('div'); box.style.cssText = 'position:absolute;left:0;top:0;width:1400px';
+    document.body.appendChild(box); let maps = 0, seats = 0;
+    const kinds = FRAMES.map(x => ({t: x.code, geom: x.geom})).concat(state.fleet.map(x => ({t: x.t, geom: x.geom})));
+    for(const k of kinds) for(const p of SM_CABIN_PRESETS) for(const suites of [false, true]){
+      if(suites && p.id !== 'standard') continue;
+      const geom = JSON.parse(JSON.stringify(k.geom));
+      if(suites){ geom.seat = Object.assign({}, geom.seat, {F: 'lieflat'}); geom.pitch = Object.assign({}, geom.pitch, {F: 44}); }
+      const n = fitCabin(geom, p.pitch, p.shareF, p.sharePE); geom.pitch = applyPresetPitch(geom, p.pitch);
+      const f = Object.assign({t: k.t, geom}, n), L = seatmapLayout(f), who = `${k.t} ${p.id}${suites ? ' suites' : ''}`;
+      box.innerHTML = smSvg(L, f); maps++;
+      const s = [...box.querySelectorAll('.sm-seat')], name = x => x.querySelector('title').textContent.split(' ')[0];
+      seats += s.length;
+      if(/NaN|undefined|Infinity/.test(box.innerHTML)) bad.push(who + ': a number is missing');
+      if(s.length !== L.placed || !s.length) bad.push(`${who}: ${s.length} drawn, ${L.placed} placed`);
+      if(new Set(s.map(name)).size !== s.length) bad.push(who + ': two seats share a number');
+      const hull = box.querySelector('.pl-fuselage').getBoundingClientRect(), r = s.map(x => x.getBoundingClientRect());
+      if(r.some(q => q.top < hull.top + 4 || q.bottom > hull.bottom - 4)) bad.push(who + ': a seat is through the wall');
+      // chairs only: suites are sheared to interlock, so the boxes round them overlap
+      const chair = s.map(x => !!x.querySelector('use'));
+      for(let i = 0; i < r.length; i++) for(let j = i + 1; j < r.length && j < i + 14; j++)
+        if(chair[i] && chair[j] && Math.min(r[i].right, r[j].right) - Math.max(r[i].left, r[j].left) > 1
+           && Math.min(r[i].bottom, r[j].bottom) - Math.max(r[i].top, r[j].top) > 1){ bad.push(`${who}: ${name(s[i])} and ${name(s[j])} overlap`); i = j = 1e9; }
+      // The nose is left, so the left side of the aircraft is the bottom: A is
+      // the lowest seat of its row. Until 30 Dec 2026 the map was a mirror image.
+      const row = L.rows.find(q => q.seats === q.abreast), at = i => { const q = s.find(x => name(x) === row.num + smLetter(row.abreast, i)); return q.getBoundingClientRect().top; };
+      for(let i = 1; i < row.abreast; i++) if(at(i) >= at(i - 1)){ bad.push(who + ': seat A is on the right'); break; }
+      if(row.abreast === 3 && at(0) - at(1) < (at(1) - at(2)) * 1.3) bad.push(who + ': the single seat is not on the left');
+    }
+    box.remove(); return {bad, maps, seats}; }"""
+
+# Every paint layout and tail mark on the three shapes of aircraft, under names
+# from one letter to the longest the name box takes.
+PAINTS = """() => {
+    const bad = [], was = JSON.stringify([state.brand, state.livery]), box = document.createElement('div'); document.body.appendChild(box); let n = 0;
+    const types = ['a320', 'e175', 'e145'].map(id => { const x = FRAMES.find(f => f.id === id); return {t: x.code, geom: x.geom}; });
+    for(const brand of ['I', 'Meridian Air', 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', 'The Very Long Airline Name Company Ltd.'])
+      for(const scheme of LIVERY_SCHEMES) for(const [color2, at] of [[undefined, 0], ['#E0A526', 0], [undefined, {x: 0, y: 0, s: 2.6}], ['#E0A526', {x: 1, y: 1, s: 2.6}]]) for(const f of types){
+        state.brand = brand; state.livery = liveryOf({livery: Object.assign({color: '#1F4E8C', mark: 'star', scheme, color2}, at && {nameAt: at, markAt: {x: 1, y: -1, s: 1.6}, parts: {tail: '#FFFFFF', body: '#15181C'}})}); applyLivery();
+        box.innerHTML = liverySideView(f, 560); n++;
+        const who = `${f.t} ${scheme}${at ? ' moved' : ''} "${brand.slice(0, 12)}"`, svg = box.firstChild, t = svg.querySelector('.pl-title');
+        if(/NaN|undefined|Infinity/.test(box.innerHTML)) bad.push(who + ': a number is missing');
+        if(!t){ bad.push(who + ': no name'); continue; }
+        const b = t.getBBox(), d = sideDims(f);
+        if(b.x < d.Ln || b.x + b.width > d.Ln + d.cab) bad.push(who + ': the name runs off the cabin');
+        // the fin is one shared shape, used by every aircraft on the page
+        if(at && getComputedStyle(document.querySelector('#liveryTail .pl-tail')).fill !== 'rgb(255, 255, 255)') bad.push(who + ': the tail is not the colour picked for it');
+      }
+    for(const mark of LIVERY_MARKS) if(mark !== 'logo' && !finMark({mark}, 'MA')) bad.push(mark + ' draws nothing');
+    box.remove(); [state.brand, state.livery] = JSON.parse(was); applyLivery(); return {bad, n}; }"""
+
+def check_drawings(b, page_url):
+    """The seatmap and the livery, measured rather than looked at."""
+    out = []; sp = b.new_page(viewport={"width":1480,"height":1050}); sp.set_default_timeout(8000)
+    errs = []; sp.on("pageerror", lambda e: errs.append(str(e)))
+    ready = lambda: (sp.wait_for_function("()=>typeof demandSettled !== 'undefined' && demandSettled"), sp.wait_for_timeout(400))
+    try:
+        sp.goto(page_url); ready()
+        r = sp.evaluate(SEATMAPS)
+        out.append(("seatmaps", not r["bad"], "; ".join(r["bad"][:3]) or f"{r['maps']} cabins, {r['seats']} seats, each drawn once, in its row, A on the left"))
+        r = sp.evaluate(PAINTS)
+        out.append(("paint", not r["bad"], "; ".join(r["bad"][:3]) or f"{r['n']} aircraft, the name fits on every one"))
+        # picked with the real buttons, kept through a reload, undone in one step each
+        sp.evaluate("()=>{ startAirline('__example'); goTab('settings'); }"); ready()
+        for css in ("[data-lvcolor='#1F4E8C']", "[data-lvcolor2='#B3261E']", "[data-lvscheme='sweep']", "[data-lvmark='sun']"):
+            sp.click(css); sp.wait_for_timeout(200)
+        want = {"color": "#1F4E8C", "color2": "#B3261E", "scheme": "sweep", "mark": "sun"}
+        a = sp.evaluate("()=>state.livery"); sp.reload(); ready(); z = sp.evaluate("()=>state.livery")
+        out.append(("livery kept", a == want and z == want, "two colours, a layout and a mark survive a reload" if a == want == z else json.dumps([a, z])))
+        # one part painted and the name dragged along the body, by mouse
+        sp.evaluate("()=>goTab('settings')"); sp.wait_for_timeout(200)
+        sp.click("[data-lvpick='tail']"); sp.click("[data-lvpartc='#FFFFFF']"); sp.wait_for_timeout(200)
+        name = sp.locator(".lv-view [data-part='name']").first; name.scroll_into_view_if_needed(); q = name.bounding_box()
+        x, y = q["x"] + q["width"]/2, q["y"] + q["height"]/2
+        sp.mouse.move(x, y); sp.mouse.down(); sp.mouse.move(x + 25, y, steps=3); sp.mouse.move(x + 50, y, steps=3); sp.mouse.up(); sp.wait_for_timeout(300)
+        moved = round(name.bounding_box()["x"] - q["x"]); a = sp.evaluate("()=>state.livery"); sp.reload(); ready(); z = sp.evaluate("()=>state.livery")
+        good = abs(moved - 50) <= 2 and a == z and (z.get("parts") or {}).get("tail") == "#FFFFFF" and "nameAt" in z
+        out.append(("painted by part", good, "a white tail and a name dragged 50 px, both kept" if good else json.dumps([moved, a, z])))
+    except Exception as e:
+        out.append(("drawings", False, "threw: " + str(e).splitlines()[0][:160]))
+    if errs: out.append(("page errors", False, str(errs[:2])))
+    sp.close(); return out
+
+
+# One drag of a cabin's grip must fit what it asks for, move seats and money, and
+# leave the timetable alone. Until 30 Dec 2026 the fare index was always a dash,
+# and a seat kind picked on a shipped type was gone after a reload.
+CABIN = """() => { const f = smFleet(), g = f.geom, L = seatmapLayout(f), E = econOf(M), P = flightPremiums(M.flights);
+    let rev = 0; for(const x of M.flights) if(x.t === f.t) rev += E.rev.legrev.get(x.id) || 0;
+    const mean = t => { const q = M.flights.filter(x => x.t === t).map(x => P.prem.get(x.id)); return q.reduce((s, v) => s + v, 0) / q.length; };
+    return {cab: [f.F, f.PE, f.Y], fits: !L.violations.length && L.placed === L.seats, rev: Math.round(rev),
+      index: state.fleet.filter(x => M.flights.some(q => q.t === x.t)).every(x => { const i = fareIndex(x, M.flights, E.rev.cabins.mean, 600); return i > 0.3 && Math.abs(i - mean(x.t)) < 1e-6; }),
+      shown: /Fare index\\s*\\d/i.test($('.sm-read').innerText), geom: [g.seat, g.style, g.screens],
+      days: M.flights.map(x => [x.fn, x.o, x.d, x.t, x.dep, x.line].join()).join('|')}; }"""
+# The 3D cabin is worked out without a graphics card: as many seats as the
+# seatmap, and room parts that belong to one aircraft and no other.
+SCENES = """() => { const bad = [], room = new Map(); let n = 0;
+    for(const f of state.fleet){ const L = seatmapLayout(f), z = cvScene(f, L);
+      if(z.seats.length !== L.placed) bad.push(`${f.t}: ${z.seats.length} seats in 3D, ${L.placed} on the map`); n += z.seats.length;
+      if([...z.sets.values()].some(s => s.at.some(v => !Number.isFinite(v)))) bad.push(f.t + ': a number is missing');
+      const walls = z.sets.map(s => s.key).filter(k => /^(over|room|bins|unit|end|divide|door|sign)/.test(k)); if(walls.length < 5) bad.push(`${f.t}: only ${walls.length} room parts`);
+      for(const k of walls){ if(room.has(k)) bad.push(`${f.t} shares ${k.split('@')[0]} with ${room.get(k)}`); room.set(k, f.t); } }
+    return {bad, n}; }"""
+
+# The picture's average red, green and blue, once it has settled on a new light.
+TINT = """() => { cvShow(cvRun.V); const c = document.createElement('canvas'); c.width = 48; c.height = 27; const x = c.getContext('2d'); x.drawImage(CV.canvas, 0, 0, 48, 27);
+    const d = x.getImageData(0, 0, 48, 27).data, t = [0, 0, 0]; for(let i = 0; i < d.length; i++) if(i % 4 < 3) t[i % 4] += d[i]/1296; return t.map(Math.round); }"""
+
+def check_cabin(p, page_url):
+    """The cabin: dragged, reseated, lit, and drawn in 3D.
+
+    The 3D view gets a browser of its own that draws in software, because the
+    plain one has no WebGL. Both bugs found on the day it was built needed a real
+    browser: a button in the picture that a mouse could not press, and a finished
+    picture that went dark when the panel round it was redrawn.
+    """
+    out = []; b = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+    sp = b.new_page(viewport={"width":1280,"height":1000}); sp.set_default_timeout(8000); errs = []; sp.on("pageerror", lambda e: errs.append(str(e)))
+    ready = lambda: (sp.wait_for_function("()=>typeof demandSettled !== 'undefined' && demandSettled && econReady()", timeout=20000), sp.wait_for_timeout(400))
+    try:
+        sp.goto(page_url); ready()
+        sp.evaluate("()=>{ startAirline('__example'); dismissHint(true); goTab('fleet'); smType = 'A320'; drawSeatmap(); }"); ready()
+        a = sp.evaluate(CABIN); g = sp.locator("[data-smedge='F'] .sm-grip"); g.scroll_into_view_if_needed(); q = g.bounding_box()
+        x, y = q["x"] + q["width"]/2, q["y"] + q["height"]/2
+        sp.mouse.move(x, y); sp.mouse.down(); sp.mouse.move(x + 25, y, steps=3); sp.mouse.move(x + 50, y, steps=3); sp.mouse.up(); ready()
+        z = sp.evaluate(CABIN); same = a["days"] == z["days"]
+        good = z["fits"] and z["cab"][0] > a["cab"][0] and z["rev"] != a["rev"] and same
+        out.append(("cabin drag", good, f"{a['cab']} to {z['cab']}, it fits, and no flight moved" if good else json.dumps([a["cab"], z["cab"], z["fits"], a["rev"], z["rev"], same])))
+        out.append(("fare index", a["index"] and z["index"] and z["shown"], "the revenue model's own average, before and after" if a["index"] and z["index"] and z["shown"] else json.dumps([a["index"], z["index"], z["shown"]])))
+        for css in ("[data-cvstyle='F:door']", "[data-cvstyle='Y:padded']", "[data-cvscreen='Y']"): sp.click(css); ready()
+        k = sp.evaluate(CABIN); sp.reload(); ready(); sp.evaluate("()=>{ goTab('fleet'); smType = 'A320'; drawSeatmap(); }"); r = sp.evaluate(CABIN)
+        good = r["geom"] == k["geom"] and r["geom"][0]["F"] == "lieflat" and r["geom"][1] == {"F": "door", "Y": "padded"} and r["geom"][2] == {"Y": 0} and r["rev"] == k["rev"] != z["rev"]
+        out.append(("seats kept", good, "a suite, a padded seat and no screens survive a reload, and the suite earns differently" if good else json.dumps([k["geom"], r["geom"], z["rev"], k["rev"], r["rev"]])))
+        s = sp.evaluate(SCENES)
+        out.append(("cabin in 3D", not s["bad"], "; ".join(s["bad"][:3]) or f"{s['n']} seats, the seatmap's own, each aircraft in its own room"))
+        if not sp.evaluate("()=>!!document.createElement('canvas').getContext('webgl2')"):
+            out.append(("cabin picture", True, "NOT CHECKED: this browser has no WebGL2 at all"))
+        else:
+            sp.evaluate("()=>$('#cvHost').scrollIntoView({block:'start'})"); sp.click("[data-cv='draw']")
+            sp.wait_for_selector(".cv-stage.ready", timeout=45000)
+            tone = """() => { cvShow(cvRun.V); const c = document.createElement('canvas'); c.width = 48; c.height = 27; const x = c.getContext('2d'); x.drawImage(CV.canvas, 0, 0, 48, 27);
+              const d = x.getImageData(0, 0, 48, 27).data, v = []; for(let i = 0; i < d.length; i += 4) v.push(d[i] + d[i+1] + d[i+2]); v.sort((m, n) => m - n);
+              return [v[65], v[v.length - 65], CV.gl.getError()]; }"""
+            lo, hi, err = sp.evaluate(tone)
+            sp.evaluate("()=>drawSeatmap()"); back = True
+            try: sp.wait_for_selector(".cv-stage.ready", timeout=45000)
+            except Exception: back = False
+            good = hi - lo > 150 and not err and back
+            out.append(("cabin picture", good, "drawn on a real click, light and dark in it, and still there after a redraw" if good else json.dumps({"dark": lo, "light": hi, "gl": err, "after redraw": back})))
+            # The light: a scene turns the picture its own colour, and a change
+            # to one strip shows, undoes and lasts. None of it is worth money.
+            settled = lambda: (sp.wait_for_function("()=>cvRun.V && cvRun.V.n >= 8 && cvRun.sig.includes(JSON.stringify(liveryOf(state).light || null))", timeout=45000), sp.wait_for_timeout(200))
+            was = sp.evaluate(CABIN); day = sp.evaluate(TINT); lit = lambda: sp.evaluate("()=>[state.livery.light, state.livery.lights || null]")
+            sp.click("[data-cvmood='night']"); settled(); night = sp.evaluate(TINT)
+            sp.locator("[data-cvlit='wall']").fill("#00ff00"); sp.locator("[data-cvlit='level']").fill("90"); mine = lit()
+            sp.wait_for_function("()=>cvRun.V.light.wash[1] > cvRun.V.light.wash[2] && cvRun.V.n >= 8", timeout=20000); green = sp.evaluate(TINT)
+            sp.evaluate("()=>doUndo()"); ready(); back1 = lit(); sp.evaluate("()=>doRedo()"); ready(); now = sp.evaluate(CABIN); sp.reload(); ready(); kept = lit()
+            blue = lambda t: t[2] / max(1, t[0]); want = ["night", {"night": {"wall": "#00FF00", "level": 90}}]
+            good = blue(night) > 1.3 * blue(day) and green[1] / max(1, green[2]) > 1.2 * night[1] / max(1, night[2]) and mine == kept == want \
+                and back1 == ["night", {"night": {"wall": "#00FF00"}}] and now["rev"] == was["rev"] and now["days"] == was["days"]
+            out.append(("cabin lighting", good, "Night is bluer, a changed strip shows, undoes and survives a reload, and no fare or flight moved" if good
+                else json.dumps({"day": day, "night": night, "green": green, "mine": mine, "undone": back1, "kept": kept, "money": [was["rev"], now["rev"]]})))
+            # A picture for each design. Extra legroom is the economy seat, so those
+            # two match. Padded once wore Slimline's as well.
+            sp.evaluate("()=>{ goTab('fleet'); smType = 'A320'; drawSeatmap(); $('#cvHost').scrollIntoView({block:'start'}); }"); sp.click("[data-cv='draw']")
+            sp.wait_for_function("()=>document.querySelectorAll('.cv-pic img').length === SEAT_STYLES.length", timeout=60000)
+            cards = sp.evaluate("()=>[...document.querySelectorAll('.cv-pic img')].map(i => i.src)")
+            alike = len(cards) - len(set(cards)); same = sp.evaluate("()=>SEAT_STYLES.length") == len(cards)
+            out.append(("seat pictures", same and alike <= 1, f"{len(cards)} designs drawn, and only Extra legroom looks like another" if same and alike <= 1 else f"{len(cards)} pictures, {alike} the same as another"))
+    except Exception as e:
+        out.append(("cabin", False, "threw: " + str(e).splitlines()[0][:160]))
+    if errs: out.append(("page errors", False, str(errs[:2])))
+    b.close(); return out
+
+def check_flight(b, page_url):
+    """The card for one flight must say what the models say, and keep time with
+    the map. It reads the schedule and may not change it."""
+    out = []; sp = b.new_page(viewport={"width":1280,"height":1000}); sp.set_default_timeout(8000); errs = []; sp.on("pageerror", lambda e: errs.append(str(e)))
+    try:
+        sp.goto(page_url); sp.wait_for_function("()=>typeof demandSettled !== 'undefined' && demandSettled && econReady()", timeout=20000)
+        fn = sp.evaluate("""() => { startAirline('__example'); dismissHint(true); goTab('map'); LIVE.speed = 0; LIVE.clock = 1080; drawPlanes();
+            return airborne(1080).filter(x => x.fr > .3 && x.fr < .6).sort((x, y) => y.f.nm - x.f.nm)[0].f.fn; }""")
+        sp.wait_for_function("()=>econReady()", timeout=20000)
+        sp.evaluate("fn => document.querySelector(`.plane[data-fn='${fn}'] circle`).dispatchEvent(new MouseEvent('click', {bubbles: true}))", fn); sp.wait_for_timeout(300)
+        r = sp.evaluate("""fn => { const f = M.flights.find(x => x.fn === fn), E = econOf(M), c = E.cost.flights.find(x => (x.f || x).id === f.id), t = $('#mapside').innerText, ty = state.fleet.find(x => x.t === f.t);
+            const rev = E.rev.legrev.get(f.id) || 0, bar = () => +$('.fl-bar').getAttribute('aria-valuenow'), at = bar(), was = JSON.stringify(M.checks);
+            LIVE.clock += 20; drawPlanes(); const later = bar(); LIVE.clock = f.depU + f.blkMin + 5; drawPlanes();
+            return {pax: t.includes(`${fmt(Math.round(E.rev.boarded.get(f.id) || 0))} of ${fmt(ty.F + ty.PE + ty.Y)}`), fares: t.includes(moneyK(rev)), net: t.includes(moneyK(rev - c.cost.direct)),
+              ends: t.includes(f.o) && t.includes(f.d) && t.includes(hhmm(f.arr)), at, on: later > at, landed: /Landed/.test($('.fl-now').innerText), art: !!$('.fl .sideview')}; }""", fn)
+        good = all(v for v in r.values())
+        out.append(("flight card", good, "who is on board, fares and result are the model's, and it lands on time" if good else json.dumps(r)))
+        sp.click("#clrSel"); shut = sp.locator(".fl").count() == 0
+        out.append(("flight card shuts", shut, "back to the busiest markets" if shut else "still open"))
+    except Exception as e:
+        out.append(("flight card", False, "threw: " + str(e).splitlines()[0][:160]))
+    if errs: out.append(("page errors", False, str(errs[:2])))
+    sp.close(); return out
 
 
 # A visitor's own airline, unlike anything a link brings: a name and 12 routes.
@@ -360,6 +572,22 @@ def check_retimed(pg):
     return [("RDU-SJC 1 A320, 2 A321", not failing,
              "all ten checks pass" if not failing else "failing: " + ", ".join(f"{k} {c[k]}" for k in failing))]
 
+def check_explanations(pg):
+    """The pages carry links to the longer explanations in Help. A link whose
+    section was renamed or removed would do nothing when clicked, silently."""
+    r = pg.evaluate("""()=>{
+      const keys = [...new Set([...document.documentElement.outerHTML.matchAll(/data-explain="(\\w+)"/g)].map(m=>m[1]))];
+      const dead = keys.filter(k=>{
+        helpSection = "start"; showExplain(k);
+        const e = document.getElementById("explain-"+k), q = e && e.getBoundingClientRect();
+        return !(q && q.height > 60 && q.top >= 0 && q.top < innerHeight && !/undefined|NaN/.test(e.textContent));
+      });
+      return {n: keys.length, dead};
+    }""")
+    return [("links into Help", r["n"] >= 10 and not r["dead"],
+             f"{r['n']} links, each opens its section" if not r["dead"] else f"these open nothing: {r['dead']}")]
+
+
 def main():
     # Serve dist/ over HTTP and load the ROOT URL, because that is how Cloudflare
     # will serve it — not file://. The difference is not cosmetic: a missing
@@ -383,10 +611,12 @@ def main():
         for t in pg.evaluate("()=>[...document.querySelectorAll('.tab')].map(t=>t.textContent.trim())"):
             pg.evaluate("(t)=>{document.querySelectorAll('.tab').forEach(b=>{if(b.textContent.trim()===t)b.click();})}", t)
             pg.wait_for_timeout(400)
+        help_report = check_explanations(pg)
         retimed_report = check_retimed(pg)
         starter_report = check_starters(pg)
         shared_report = check_untrusted(b, pg, page_url)
         links_report = check_links(b, page_url)
+        drawings_report = check_drawings(b, page_url) + check_flight(b, page_url) + check_cabin(p, page_url)
         b.close()
     srv.shutdown()
 
@@ -409,6 +639,10 @@ def main():
     for name, good, note in starter_report:
         ok &= good
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
+    print("\nthe explanations in Help:")
+    for name, good, note in help_report:
+        ok &= good
+        print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
     print("\na crafted airline (somebody else's data must not run here):")
     for name, good, note in shared_report:
         ok &= good
@@ -416,6 +650,11 @@ def main():
 
     print("\nopening a link (nobody's own airline may be lost):")
     for name, good, note in links_report:
+        ok &= good
+        print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
+
+    print("\nthe drawings (measured on the page):")
+    for name, good, note in drawings_report:
         ok &= good
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
 

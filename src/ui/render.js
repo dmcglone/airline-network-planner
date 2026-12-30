@@ -90,3 +90,11 @@ function paintChecksTab(){
 }
 function failCount(){ const c=M.checks;
   return [c.unflown,c.extra,c.brkSpace,c.brkGround,c.open,c.brkNight,c.brkSpan,c.imb,c.curfew,c.rangeBad.length].filter(x=>x>0).length; }
+
+/* Hand a picture to the browser as a file, named after what is in it. */
+function saveBlob(blob, name, ext){
+  const file = (String(name).normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-") || "picture") + "." + ext;
+  const url = URL.createObjectURL(blob), a = el("a", {href:url, download:file});
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast(`Saved ${file}. If no file appeared, this view blocks downloads.`);
+}

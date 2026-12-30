@@ -285,6 +285,39 @@ The rules are in `src/seatmap.js`, the designer in `src/ui/seatmap.js`.
   attendants, cost per seat-mile at the type's own stage, and a fare index
   against the fleet average. Three presets (ultra-dense, standard, comfort) set
   the cabin in one click.
+- **The drawing** (redone December 2026). Chairs are a fixed depth, so the gap
+  ahead of each one is its legroom and pitch can be seen. Row numbers run down
+  the aisle, each cabin's first row carries seat letters, and pointing at a seat
+  names it. The nose is left, so seat A is at the bottom; before this the map was
+  a mirror image, which put the ERJ's single seat on the wrong side. Lavatories
+  and galleys stay plain blocks on purpose: drawn out, they were busier than the
+  seats.
+- **Drag the cabin** (December 2026). A grip between cabins trades one for the
+  other, a row at a time, with seats, cost per seat-mile and the fare index
+  following as it moves; arrow keys do the same. Letting go rebuilds, and the
+  panel says what the change did to the airline's result. The fare index had
+  read a dash since eedbb6c, because it asked for a field the revenue model no
+  longer returned. A seat kind picked on a shipped type was also lost on reload,
+  and did not reach revenue until something else rebuilt.
+- **Seats and the cabin in 3D** (`src/cabin3d.js`, `src/ui/cabinview.js`,
+  December 2026). Eight seat designs across the three cabins, seat-back screens
+  and a seat colour, with the cabin drawn from the seatmap's own rows: stand in
+  any cabin, sit in any seat, by day, dusk or night, and save the picture. The kind
+  of seat sets the fare; the design, screens and colour change the look and the
+  legroom shown, and nothing else. Seat widths and back depths are typical
+  published figures, not one maker's. Left out: seat weight and price, and
+  service items such as meals.
+- **Softer seats and cabin lighting** (December 2026). The first seats were bent
+  boxes and looked stiff beside press photographs of real cabins. Cushions are
+  now pads that are full in the middle and roll over at the edge, with piping,
+  stitched seams, creases that differ from seat to seat, winged headrests and a
+  belt left on the cushion. The seams and creases are drawn by the shader, and
+  seats are cut at three levels of detail by distance, which holds a pass at
+  about 28 ms on an Intel UHD laptop against 20 ms before. Six lighting scenes
+  (Boarding, Cruise, Meal, Sunset, Night, Waking) each have a ceiling colour, a
+  colour above the windows and a brightness, all editable and saved with the
+  livery. Left out: lighting by cabin, scenes that change through a flight,
+  naming or adding scenes, and choosing the stitching.
 
 **Still open.**
 
@@ -405,6 +438,19 @@ measured.
   accent. Semantic colours and first class stay fixed. Any colour is given
   tones that stay readable in light and dark mode. Shared links and opened files
   are untrusted, so a livery that is not ours is dropped.
+  **Paint** (December 2026): a second colour for trim, five layouts (cheatline,
+  billboard, sweep, dipped, all over), the airline's name on the fuselage, and
+  four more tail marks. The aircraft wear the colours exactly as picked; only
+  text and accents on the page are toned.
+  **Paint by part** (December 2026): five more layouts (retro stripes, ribbon,
+  split, keel, fade), a colour of its own for the body, underside, tail, engines,
+  winglets or name, a name and tail mark that can be dragged and sized, and Save
+  picture. One design fits all 18 airframes. Left out: a livery per fleet type,
+  and free-form drawing in layers.
+- **Flight card** (`src/ui/map.js`, December 2026). Tap an aircraft on the map
+  for the flight: the aircraft in your paint, how far along it is, who is on
+  board, fares, and what is left after its direct costs, all from the Economics
+  tab's models. It reads the schedule and the clock, and changes neither.
 - **Watch the day** (`src/ui/missions.js`, October 2026). A network holding
   every star offers it on the mission card and on the readout that says
   Mission complete. It plays one day on the map from 03:00 at the base at

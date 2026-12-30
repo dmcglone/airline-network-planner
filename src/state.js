@@ -12,7 +12,7 @@ function baseline(){
   const keys=new Set(RAW.routes.map(r=>r.o+"|"+r.d));
   const rs=RAW.routes.map(r=>Object.assign({o:r.o,d:r.d,dow:r.dow,mix:Object.assign({},r.mix)}, r.red?{red:1}:{}));
   if(rs.some(r=>r.red)) return {routes: rs,          // the published seed already carries flags
-    fleet: FLEET_BASE.map(f=>Object.assign({},f)),
+    fleet: FLEET_BASE.map(f=>JSON.parse(JSON.stringify(f))),
     feed: {SJC:1, PIT:1, MCO:1, RDU:0, DEN:0}, spacing:'balanced', redeye: 1,
     roster: Object.assign({}, FLEETDATA.pinned), spare: 0.08, v: 2, brand: BRAND.name, code: BRAND.code,
     livery: Object.assign({}, BRAND.livery),
@@ -25,7 +25,7 @@ function baseline(){
     if(r.o===v.from || !keys.has(v.from+"|"+v.to)) r.red=1;   // the row that carries the control
   }
   return {routes: rs,
-                          fleet: FLEET_BASE.map(f=>Object.assign({},f)),
+                          fleet: FLEET_BASE.map(f=>JSON.parse(JSON.stringify(f))),
                           feed: {SJC:1, PIT:1, MCO:1, RDU:0, DEN:0}, spacing:'balanced', redeye: 1,
                              roster: Object.assign({}, FLEETDATA.pinned), spare: 0.08, v: 2, brand: BRAND.name, code: BRAND.code,
     livery: Object.assign({}, BRAND.livery),
@@ -34,7 +34,9 @@ function baseline(){
 
 /* Reconcile a loaded fleet's cabin geometry against the shipped airframe.
 
-   Only `pitch` is editable, so only `pitch` is the user's to keep. Cabin
+   Pitch, the kind of seat, its design and whether it has a screen are the
+   user's, so those are kept. (Until 30 Dec 2026 only pitch was, and choosing
+   lie-flat suites on a shipped type was undone by the next reload.) Cabin
    length, abreast, exits, monuments and the certified maximum are properties of
    the aeroplane: a saved copy of them is not a decision anyone made, it is a
    snapshot of whatever the data said the day they first touched the panel. Left
@@ -57,9 +59,10 @@ function reconcileGeom(fleet){
     // is its own: it is cleaned, never replaced.
     const base = f.origin === "user" ? null : FLEET_BASE.find(b=>b.t===f.t);
     if(base && base.geom){
-      const keptPitch = f.geom && f.geom.pitch;
+      const was = f.geom || {};
       f.geom = JSON.parse(JSON.stringify(base.geom));
-      if(keptPitch) f.geom.pitch = Object.assign({}, f.geom.pitch, keptPitch);
+      for(const k of ["pitch", "seat", "style", "screens"])
+        if(was[k] && typeof was[k] === "object") f.geom[k] = Object.assign({}, f.geom[k], was[k]);
     }
     if(f.geom) f.geom = cleanGeom(f.geom);
   }

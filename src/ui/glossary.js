@@ -89,6 +89,8 @@ const GLOSSARY = [
             + "directly: picking a lie-flat suite is picking 1-1."],
   ["Exit limit", "The most passengers a type may carry, set by its exits. Published per type "
                 + "rather than computed here; see Where it is wrong."],
+  ["Fare index", "What a type's average seat is worth against the fleet's, with 1.0 as average. It "
+               + "falls as a cabin fills with economy seats."],
   ["Monument", "A galley, lavatory or closet. It occupies cabin length that seats cannot."],
   ["Lie-flat", "A seat that becomes a bed. Worth a large fare premium on a long flight and "
              + "very little on a short one, which the model reflects."]

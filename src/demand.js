@@ -43,19 +43,15 @@ function loadDemand(){
     });
 }
 
-const dotNote = D => `Real origin-and-destination passengers and fares from the US DOT DB1C `
-  + `Market files covering ${D.period}: ${fmt(D.sampled)} sampled tickets at a 40% sample rate, `
-  + `grossed up and expressed per direction per day across ${fmt(D.markets)} markets, with a `
-  + `monthly demand curve for each. International pairs use OAG and MIDT ticketing records for `
-  + `2025–26 where a published compilation lists them. Anything else outside the sample, including `
-  + `US markets under about 3 passengers a day, falls back to the gravity model.`;
+const dotNote = D => `Measured passengers and fares, ${D.period}: ${fmt(D.sampled)} sampled tickets across `
+  + `${fmt(D.markets)} US markets. Anything not measured uses the gravity model.`;
 const DEMAND_SOURCES = {
   dot:     {label: DOT?`US DOT DB1C — ${DOT.period}`:"US DOT — loading…", unit:"pax/day",
             note: DOT ? dotNote(DOT)
                       : "The demand file has not loaded, so every market is falling back to "
                       + "the gravity estimate. Reload to try again."},
   gravity: {label:"Gravity model (no real data)", unit:"index",
-            note:"Estimates demand from airport size and distance with no ticket data at all. Checked against the real DB1C figures it explains about half the variance (r² 0.52), ranks two markets correctly 75% of the time, and is typically out by a factor of 7. Useful for ordering candidates, not for sizing a route."},
+            note:"Estimates demand from airport size and distance, with no ticket data. It orders markets well and sizes them badly: typically out by a factor of 7."},
   custom:  {label:"Licensed demand data", unit:"pax/day",
             note:"Placeholder for an acquired O&D dataset. Import it in the same shape and it overrides everything else."}
 };

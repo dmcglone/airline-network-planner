@@ -52,11 +52,17 @@ function gettingStartedHTML(){
     + `your computer, and Open file brings it back. Opening somebody's link sets your airline aside `
     + `first, with a button on the Network tab to go back to it. `
     + `Undo goes back twenty-five steps.</p>`
+    + `<p class="note"><b>Making it yours.</b> Settings has the paint: a layout, two colours, and a colour `
+    + `for any one part. Drag the name and the tail mark where you want them. On Fleet, drag the grips on the `
+    + `seatmap to trade one cabin for another, pick the seats, set the cabin lighting, and click a seat to `
+    + `sit in it. On the Map, `
+    + `tap an aircraft in flight for who is on board and what the flight earns.</p>`
     + `<p class="note"><b>Daring somebody.</b> Win every star on a mission and Challenge a friend `
     + `copies a link with your score. It opens the mission's starting airline and leaves your `
     + `solution out. Nothing checks the score, so send it to people you trust.</p>`
     + `<p class="note"><b>Words you do not recognise</b> are dotted in the notes on every page. `
-    + `Click one for its definition, or read the Glossary here.</p></div></div>`;
+    + `Click one for its definition, or read the Glossary here. The longer explanations are under `
+    + `How to read each page, and the links beside page headings go straight to them.</p></div></div>`;
 }
 
 /* ----- the Model tab -----
@@ -93,11 +99,11 @@ const MODEL_SECTIONS = [
          ones whose aircraft and cost data it borrows.`]
   },
   {
-    h: "Where the demand numbers come from",
+    id: "markets", h: "Where the demand numbers come from",
     p: [`United States markets use DOT DB1C Market data, the origin and
          destination product that replaced DB1B in July 2025, built from a 40%
-         ticket sample. Eleven months, July 2025 to May 2026, processed into
-         12,241 markets with passengers per day, average fare and a monthly
+         ticket sample and expressed per direction per day. Eleven months, July
+         2025 to May 2026, processed into 12,241 markets with passengers per day, average fare and a monthly
          seasonality profile.`,
         `International markets use OAG and MIDT ticketing records for 2025–26,
          as compiled in a published sheet, PAX_DATA_2025-26: passengers and
@@ -105,7 +111,8 @@ const MODEL_SECTIONS = [
          US markets it shares with DB1C, its passengers match at a median ratio
          of 1.00 and its fares run about 7% lower.`,
         `A market neither source lists uses a gravity model: size times size over
-         distance, with a term for whether people would drive instead.
+         distance, with a term for whether people would drive instead. That
+         includes US markets under about 3 passengers a day.
          Internationally that is scaled by a factor calibrated on the Caribbean
          markets DB1C counts as domestic.`]
   },
@@ -141,6 +148,10 @@ const MODEL_SECTIONS = [
         normalised so the fleet mean is 1.0, which means a wrong multiplier never
         shows up as an implausible total. It shows up as the wrong aircraft
         looking good on the wrong route.`],
+      [`Seats have no price and no weight`,
+       `A lie-flat suite earns more than a recliner and costs the same to fit,
+        carry and look after. Screens, seat designs, seat colour and cabin
+        lighting change the picture and leave the money alone.`],
       [`Cabin mix is priced, occupancy is not`,
        `Passengers are spread across cabins in proportion to seats, so a premium
         cabin earns its fare multiplier whether or not anyone would have bought
@@ -169,6 +180,141 @@ const MODEL_SECTIONS = [
         propagating down a tail. Utilisation is therefore free: packing the day
         harder costs nothing here and costs a great deal in reality.`]
     ]
+  },
+  {
+    id: "money", h: "Where the money numbers come from", html: () => econSourcesHTML()
+  },
+  // What the pages themselves used to say, in the order of the tabs. Each page
+  // carries a link that names the `id`.
+  {
+    id: "pairs", page: true, h: "Routes between two of your stations",
+    p: [`A route between two of your own stations is listed once in each direction,
+         and the two must match. A turn is flown by one aircraft, so four A320s out
+         means four A320s back. A mismatch is balanced up to the larger side for
+         the build and reported on the Checks tab.`]
+  },
+  {
+    id: "grow", page: true, h: "How new markets are picked",
+    p: [`Grow lists unserved markets within range of a type you fly. Routes under ${MIN_SUGG_NM}
+         nm are left out, because there you compete with driving, and so are cities
+         that station already serves.`,
+        `US destinations use DB1C, or the gravity model if you choose it under
+         Settings. International ones appear only where the OAG and MIDT sheet lists
+         the pair, because the gravity estimate abroad is too rough to rank on.`]
+  },
+  {
+    id: "banks", page: true, h: "How banks are drawn",
+    p: [`A departure sits in the bank it is nearest to, which is how a timetable
+         reads: an 08:12 departure belongs to the eight o'clock bank even though it
+         is twelve minutes late to it. Connections are worked out across the whole
+         day, because a passenger does not care what this view calls their flights.
+         A departure nothing feeds is taking the gate cost of a bank without the
+         reason for one.`]
+  },
+  {
+    id: "rotations", page: true, h: "How to read the rotations",
+    p: [`Each row is one aircraft's full day, and the day repeats: the routing
+         starts and ends at the same airport. The timeline is a 24-hour clock in
+         the base's local time, so a line that runs past midnight carries on at
+         the left of its own row. The dotted stretch is the night, labelled with
+         where the aircraft sleeps.`,
+        `A 06:00 departure from a spoke city is only possible because an aircraft
+         slept there. Amber marks an aircraft sitting idle for three hours or more
+         between flights, and Least used first puts the emptiest days at the top.`]
+  },
+  {
+    id: "gates", page: true, h: "How gates are counted",
+    p: [`An aircraft's arrival and its next departure hold the same gate for the
+         whole time it is on the ground, and no two aircraft hold a gate at once.
+         Gates are assigned from the ground periods in the rotations, so the count
+         is the real requirement.`,
+        `On the Board, a flight's status comes from the current time at that
+         airport. Simulate irregular ops adds a fixed pattern of delays to the
+         display. It is off by default and the schedule underneath stays the same.`]
+  },
+  {
+    id: "roles", page: true, h: "What a station's role changes",
+    p: [`A hub builds banks, so arrivals and departures cluster and connections
+         work. A focus city runs fewer banks. A point-to-point base runs a rolling
+         schedule with no connecting intent. Bank times come from the role, so a
+         new hub picks up the hub structure without you defining one.`,
+        `Changing a role moves the aircraft count, the gate requirement and the ten
+         checks. It is the cheapest way to ask whether a station is earning its
+         banks.`]
+  },
+  {
+    id: "feed", page: true, h: "How bank feed works",
+    p: [`A spoke city earns a morning departure by having an aircraft sleep there.
+         When a station's bank feed is on, each of its spokes is assigned to
+         whichever such station serves it most, and the rotation builder prefers
+         that spoke as an overnight stop. The aircraft leaves at 05:30 local and
+         lands in time to connect onto the station's bank.`,
+        `A station can aim its feed at a later bank instead, such as a 10:00
+         Caribbean bank. Its arrivals are then spread over the two hours before it,
+         so they do not all need a gate at once.`,
+        `Turning a station off removes no flying. Its spokes take whatever times
+         fall out of packing at the hub, usually mid-morning or later.`]
+  },
+  {
+    id: "spares", page: true, h: "Spares and aircraft you are short of",
+    p: [`Spares are carried on top of the rotations at the ratio set under Settings,
+         and are assigned to no flying. Hover the Needed column on the Fleet tab for
+         the baseline fleet, the requirement when the fleet was last pinned.`,
+        `When you own too few of a type, its least productive rotations are the ones
+         that go unflown. The Fleet tab lists them with the flying they carry, so
+         you can see what you would be cancelling.`]
+  },
+  {
+    id: "cabin", page: true, h: "What constrains a cabin",
+    p: [`Length is rows times pitch plus the monuments. The seat limit is the
+         type's published maximum, 180 on an A320 and 220 on an A321. Adding up
+         exit ratings does not reproduce the published figures, and forcing it to
+         would mean putting the exits somewhere they are not. Crew is 14 CFR
+         121.391, one attendant per fifty seats, which is why cost moves in steps.`,
+        `Exits are geometry here. A floor-level door needs a clear passageway, so
+         the seating breaks at it. An overwing Type III exit sits beside a seat
+         row, and rows are aligned to start at it so a seat is never across an
+         exit. Whatever length is left at the end of a section is too short for a
+         row and is lost, which is why seats do not move smoothly as pitch
+         changes. On the seat map, the gap ahead of a chair is its legroom, to scale
+         with the length of the cabin.`,
+        `Adding economy seats always lowers cost per seat-mile, because the cost
+         of a departure does not change when you add a seat. The fare index beside
+         it is the other half. It is the seat-weighted cabin premium from the
+         revenue model, and it falls as the cabin gets denser. Watch both, or the
+         answer is always more seats.`,
+        `The kind of seat changes what people pay: a recliner earns more than a
+         standard seat, and a suite more again on a long flight. The design, the
+         screens, the colour and the lighting change how a cabin looks and how
+         much room there is, and leave fares alone. Headrests wear your livery.`]
+  },
+  {
+    id: "block", page: true, h: "Block time, range and utilisation",
+    p: [`Block time is ground time, meaning taxi plus an allowance for climb and
+         descent, and then great-circle distance at cruise speed. It is calibrated
+         so that San Jose to Los Angeles blocks about 1h15 and San Jose to Newark
+         about 5h20.`,
+        `Range is a conservative full-payload figure. The A319 sits at 2,700 nm
+         against an Airbus book figure of roughly 3,590 nm at 124 seats.`,
+        `Utilisation is the target the rotation builder packs toward. Raise it and
+         you need fewer tails.`]
+  },
+  {
+    id: "contribution", page: true, h: "What contribution means",
+    p: [`Contribution is revenue less direct operating cost, with no ownership charge.
+         The aircraft are yours whether or not a route is flown, and a route that
+         fits into existing slack costs no aircraft. That is the right test for
+         whether a route should exist. Whether the whole network pays is a different
+         question, and the fully allocated line on the Economics tab answers it.`]
+  },
+  {
+    id: "paint", page: true, h: "What your colours change",
+    p: [`Your colour paints the tail, the airline name, the planes on the map, the
+         flight bars on Rotations and the planner's accent. Colours that mean
+         something, like red for a problem, stay as they are.`,
+        `The second colour is trim: the lines on the aircraft and the mark on the
+         tail. One part can have a colour of its own, and keeps it when you change
+         the layout.`]
   },
   {
     h: "How to read a number",
@@ -201,6 +347,7 @@ let helpSection = "start";
 const HELP_SECTIONS = [
   ["start",    "Getting started"],
   ["glossary", "Glossary"],
+  ["pages",    "How to read each page"],
   ["model",    "How the model works"],
   ["wrong",    "Where it is wrong"],
   ["sources",  "Sources"]
@@ -233,6 +380,14 @@ function drawModel(){
   drawModelSections(nav);
 }
 
+/* Open one explanation, from the link beside the heading it belongs to. */
+function showExplain(id){
+  const s = MODEL_SECTIONS.find(s => s.id === id); if(!s) return;
+  helpSection = s.page ? "pages" : "model"; goTab("model"); drawModel();
+  const el = document.getElementById("explain-" + id); if(!el) return;
+  el.tabIndex = -1; el.focus({preventScroll:true}); el.scrollIntoView({block:"start"});
+}
+
 function drawModelSections(nav){
   const host = $("#modelPanel"); if(!host) return;
   const sec = s => {
@@ -245,12 +400,13 @@ function drawModelSections(nav){
             + `<span style="font-size:13px;line-height:1.55">${esc(d.replace(/\s+/g," ").trim())}</span>`
             + `</div>`).join("")
         + `</div></div>`;
-    return `<div class="panel"><h2>${esc(s.h)}</h2><div class="pad">`
-      + s.p.map(x=>`<p class="note">${esc(x.replace(/\s+/g," ").trim())}</p>`).join("")
+    return `<div class="panel"${s.id ? ` id="explain-${s.id}"` : ""}><h2>${esc(s.h)}</h2><div class="pad">`
+      + (s.html ? s.html() : s.p.map(x=>`<p class="note">${esc(x.replace(/\s+/g," ").trim())}</p>`).join(""))
       + `</div></div>`;
   };
   const want = helpSection === "wrong"   ? s => !!s.items
              : helpSection === "sources" ? s => s.h === "Sources"
-             : s => !s.items && s.h !== "Sources";
+             : helpSection === "pages"   ? s => !!s.page
+             : s => !s.items && !s.page && s.h !== "Sources";
   host.innerHTML = nav + MODEL_SECTIONS.filter(want).map(sec).join("");
 }

@@ -187,25 +187,25 @@ function drawEcon(){
 
   $("#econRouteNote").innerHTML =
     `<b>${fmt(neg.length)} of ${fmt(rows.length)} routes do not cover their `
-    + `direct cost</b>, ${fmt(negM.length)} of them on measured demand. `
-    + `Contribution is revenue less direct operating cost, with no ownership `
-    + `charge: the roster exists whether or not a route is flown, and a route `
-    + `that fits into existing slack costs no aircraft. That is the right test `
-    + `for whether a route should exist. Judging the network as a whole is a `
-    + `different question, and the fully allocated line above answers it.`;
+    + `direct cost</b>, ${fmt(negM.length)} of them on measured demand.`;
+}
 
+/* Where the figures come from, with this airline's own counts in it. Help draws
+   it, under How the model works. */
+function econSourcesHTML(){
+  const E = econOf(M); if(E.err) return `<p class="note">The cost model could not run: ${esc(String(E.err))}</p>`;
+  const R = E.rev;
   const cal = (INTL.calibration||{});
   const ip = DEM.intlPax || {}, chk = ip.checkAgainstDB1C;
   const pctRev = v => Math.round(v/R.stats.rev*100);
-  $("#econProvenance").innerHTML =
-    `<b>Where the numbers come from.</b> Costs are US DOT Form 41 Schedule `
+  return `<p class="note"><b>Costs</b> are US DOT Form 41 Schedule `
     + `P-5.2 and P-6 joined to T-100, calendar 2025, domestic entities only, `
     + `peer set <span class="mono">${esc((ECON.meta||{}).peerSet||"?")}</span>. `
     + `Each element is a per-cycle plus a per-hour rate, which is why unit cost `
     + `falls with stage length. Form 41 cannot measure that split, because the `
     + `cross-carrier regression returns negative cycle fuel, so the level is `
     + `measured and only the shape is assumed, through `
-    + `<span class="mono">cycleEquivHours</span>.<br><br>`
+    + `<span class="mono">cycleEquivHours</span>.</p><p class="note">`
     + `<b>Demand.</b> ${fmt(R.stats.real)} markets carry measured DB1C `
     + `origin-and-destination demand. `
     + (R.stats.intlMarkets
@@ -225,19 +225,19 @@ function drawEcon(){
     + `are estimated: gravity demand scaled ×${INTL.demandFactor} from `
     + `${fmt((cal.markets)||0)} real Caribbean markets that DB1C counts as `
     + `domestic. Those routes are marked <span class="chip bad">est</span> and `
-    + `${pctRev(R.stats.estRev)}% of revenue rests on them.<br><br>`
+    + `${pctRev(R.stats.estRev)}% of revenue rests on them.</p><p class="note">`
     + `<b>Connections.</b> The schedule offers ${fmt(R.itineraries.nonstop)} `
     + `nonstop, ${fmt(R.itineraries.onestop)} one-stop and ${fmt(R.itineraries.twostop)} `
     + `two-stop itineraries. Each `
     + `fare is prorated across the legs that carried it by distance, so a `
     + `connecting passenger is counted once rather than once per leg. Market `
     + `share is quality-of-service against one rival of equal schedule quality; `
-    + `load factor is an output of that, not a target.<br><br>`
+    + `load factor is an output of that, not a target.</p><p class="note">`
     + `<b>Two-stops.</b> A trip over two of your stations is offered only in a `
     + `measured market you give no nonstop or one-stop. Its rival is assumed to `
     + `fly the market nonstop once it has ${fmt(REV_RIVAL_NONSTOP_PAX)} passengers a `
     + `day each way, since the data does not say who flies what. Two-stop passengers `
     + `take only seats left empty after everyone else, so they never displace a `
     + `better fare: ${fmt(Math.round(R.stats.twoStop))} a day, `
-    + `${pctRev(R.stats.twoStopRev)}% of revenue.`;
+    + `${pctRev(R.stats.twoStopRev)}% of revenue.</p>`;
 }
