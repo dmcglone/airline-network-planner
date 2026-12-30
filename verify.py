@@ -185,7 +185,43 @@ def check_untrusted(b, pg, page_url):
             out.append((how, False, "threw: " + str(e).splitlines()[0][:160]))
         sp.close()
     out.append(_config_bounds(b, page_url))
+    out.append(_geom_bounds(b, page_url))
     return out
+
+def _geom_bounds(b, page_url):
+    """Cabin numbers become loop bounds too: rows by pitch, windows by cabin
+    length, seats by seats across. A link with a pitch of 0 froze the page it
+    was opened in, and every visit after. The sizes are checked before anything
+    walks them, so a regression fails here instead of hanging the test."""
+    sp = b.new_page()
+    try:
+        sp.goto(page_url); sp.wait_for_timeout(3000)
+        r = sp.evaluate("""() => {
+          const inside = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi, bad = [];
+          const ok = (name, g) => { const was = bad.length;
+            if(!inside(g.cabinLength, 200, 3000)) bad.push(name + ' cabin ' + g.cabinLength);
+            for(const c in g.pitch) if(!inside(g.pitch[c], 20, 120)) bad.push(name + ' pitch ' + g.pitch[c]);
+            for(const c in g.abreast) if(!inside(g.abreast[c], 1, 10) || g.abreast[c] % 1) bad.push(name + ' abreast ' + g.abreast[c]);
+            if(g.exits.length > 40 || g.monuments.length > 40) bad.push(name + ' has too many parts');
+            if(!g.exits.every(e => inside(e.x, 0, 1)) || !g.monuments.every(m => inside(m.x, 0, 1) && inside(m.len, 0, 3000))) bad.push(name + ' has a part outside the cabin');
+            return bad.length === was; };
+          for(const n of [0, -5, 1e-6, 2.5, 1e10, 1e308, 'x']){
+            const g = cleanGeom({cabinLength: n, certifiedMax: n, abreast: {F: n, PE: n, Y: n}, pitch: {F: n, PE: n, Y: n},
+              exits: Array(500).fill({type: 'III', x: n}), monuments: Array(500).fill({kind: 'galley', x: n, len: n, lavs: n})});
+            if(!ok(String(n), g)) continue;
+            const f = {t: 'X', F: 1e9, PE: 1e9, Y: 1e9, geom: g}, L = seatmapLayout(f);
+            cabinToMarks(f, {F: 900, PE: 1800, Y: 1e9}); cvScene(f, L);
+            if(L.placed > 1500) bad.push(n + ': ' + L.placed + ' seats');
+          }
+          // what the planner ships must come through exactly as it went in
+          const flat = x => JSON.stringify(x, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
+          for(const x of FRAMES.concat(FLEET_BASE)) if(x.geom && flat(cleanGeom(x.geom)) !== flat(x.geom)) bad.push((x.id || x.t) + ' was changed');
+          return bad; }""")
+        return ("cabin numbers", not r, "sizes no aircraft has are limited, shipped cabins untouched" if not r else "; ".join(r[:5]))
+    except Exception as e:
+        return ("cabin numbers", False, "threw: " + str(e).splitlines()[0][:160])
+    finally:
+        sp.close()
 
 def _config_bounds(b, page_url):
     """A file's config numbers become loop bounds. Until 28 Oct 2026 a red-eye

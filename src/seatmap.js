@@ -134,23 +134,32 @@ function exitLimit(geom){
    input's value attribute as written, which let a link run script. So every
    number is made a number before anything reads it, a key that is missing
    stays missing, and an exit keeps only a type the regulation has. Shipped
-   geometry is already numbers and passes through unchanged. */
+   geometry is already numbers and passes through unchanged.
+
+   A number also has to be a size an aircraft can be, because these decide how
+   many rows, windows and seats get walked. Until 30 Dec 2026 a pitch of 0 or a
+   cabin of 1e10 inches was taken from a link and froze the page, and since a
+   link is saved once it opens, it froze again on the next visit. The limits
+   are what the page's own number boxes take. */
+const CABIN_IN = [200, 3000], PITCH_IN = [20, 120], GEOM_PARTS = 40;
 function cleanGeom(g){
   if(!g || typeof g !== "object") return undefined;
-  const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
-  const per = o => { const out = {};
-    if(o && typeof o === "object") for(const c of CABINS) if(c in o) out[c] = num(o[c]);
+  const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const per = (o, lo, hi) => { const out = {};
+    if(o && typeof o === "object") for(const c of CABINS) if(c in o){ const n = num(o[c], lo, hi); if(n !== undefined) out[c] = n; }
     return out; };
   const out = {};
-  for(const k of ["cabinLength", "certifiedMax"]) if(k in g) out[k] = num(g[k]);
-  for(const k of ["abreast", "pitch"]) if(k in g) out[k] = per(g[k]);
+  if("cabinLength" in g) out.cabinLength = num(g.cabinLength, ...CABIN_IN, 1000);
+  if("certifiedMax" in g) out.certifiedMax = num(g.certifiedMax, 0, 900, 0);
+  if("abreast" in g){ out.abreast = per(g.abreast, 1, 10); for(const c in out.abreast) out.abreast[c] = Math.round(out.abreast[c]); }
+  if("pitch" in g) out.pitch = per(g.pitch, ...PITCH_IN);
   if("exits" in g) out.exits = (Array.isArray(g.exits) ? g.exits : [])
-    .filter(e => e && Object.prototype.hasOwnProperty.call(EXIT_RATING, e.type))
-    .map(e => ({type: e.type, x: num(e.x)}));
+    .filter(e => e && Object.prototype.hasOwnProperty.call(EXIT_RATING, e.type)).slice(0, GEOM_PARTS)
+    .map(e => ({type: e.type, x: num(e.x, 0, 1, 0)}));
   if("monuments" in g) out.monuments = (Array.isArray(g.monuments) ? g.monuments : [])
-    .filter(m => m && typeof m === "object")
+    .filter(m => m && typeof m === "object").slice(0, GEOM_PARTS)
     .map(m => { const o = {kind: typeof m.kind === "string" ? m.kind : "galley"};
-      for(const k of ["x", "len", "lavs"]) if(k in m) o[k] = num(m[k]);
+      for(const [k, hi] of [["x", 1], ["len", CABIN_IN[1]], ["lavs", 20]]) if(k in m) o[k] = num(m[k], 0, hi, 0);
       return o; });
   if(g.engines === "rear") out.engines = "rear";  // the side view's only shape switch
   if(g.seat && typeof g.seat === "object"){        // only the kinds a cabin may be
@@ -359,7 +368,7 @@ function cabinToMarks(f, marks){
         p = spans[s].exitRow && Math.abs(at - spans[s].a) < 0.5 ? Math.max(pitch[c], EXIT_ROW_PITCH) : pitch[c];
         if(at + p <= spans[s].b + 0.5) break;
       }
-      if(s >= spans.length || at + p/2 > marks[c]) break;
+      if(s >= spans.length || !(p > 0) || at + p/2 > marks[c]) break;   // a row of no length would never end
       si = s; cursor = at + p; rows++;
     }
     out[c] = rows * Math.max(1, abreast[c]);

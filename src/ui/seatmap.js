@@ -563,7 +563,7 @@ function smCommitType(){
   const t = {t:code, name:v("name").trim() || code, origin:"user",
              F:n("seatF",0), PE:n("seatPE",0), Y:n("seatY",0),
              rng:n("rng",2500), kt:n("kt",450), gnd:n("gnd",35),
-             turn:n("turn",45), util:n("util",11), geom};
+             turn:n("turn",45), util:n("util",11), geom: cleanGeom(geom)};
   const f41 = v("f41"); if(f41) t.f41 = f41;
   if(t.F + t.PE + t.Y <= 0) return "A type needs at least one seat.";
 
@@ -850,7 +850,7 @@ function smEvent(t){
     if(t.dataset.sm !== "pitch") return true;
     f.geom.pitch = Object.assign({}, f.geom.pitch);
     const v = +t.value || 0;
-    if(v < 20 || v > 120) return true;             // half-typed: a 3 on its way to being a 32
+    if(v < PITCH_IN[0] || v > PITCH_IN[1]) return true;             // half-typed: a 3 on its way to being a 32
     f.geom.pitch[t.dataset.c] = v;
     smLook(`${f.t} pitch`);
     return true;

@@ -398,7 +398,7 @@ function cvScene(f, L){
   const g = f.geom || {}, ab = L.abreast.Y || 6, B = CV_BODY[ab] || CV_BODY[ab > 6 ? 6 : 3];
   const [nl, nr] = smSplit(ab), bandL = nl*CV_UNIT + 1.8, bandR = nr*CV_UNIT + 1.8;
   const gap = Math.max(0.6, (2*B.W - bandL - bandR - B.aisle)/2), mid = (bandL - bandR)/2;
-  const len = Math.max(200, L.cabinLength), sets = new Map(), seats = [];
+  const len = Math.min(CABIN_IN[1], Math.max(CABIN_IN[0], L.cabinLength)), sets = new Map(), seats = [];
   // Shapes are kept by name from one aircraft to the next. A seat is the same
   // seat anywhere, but the room is this one's, so its parts carry its size.
   const own = "@" + JSON.stringify([ab, len, g.monuments || []]);
