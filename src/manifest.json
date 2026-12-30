@@ -39,6 +39,7 @@
  "src/ui/undo.js",
  "src/ui/netcheck.js",
  "src/ui/missions.js",
+ "src/ui/beat.js",
  "src/ui/readout.js",
  "src/ui/growcheck.js",
  "src/ui/money.js",

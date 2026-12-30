@@ -283,7 +283,11 @@ function swapNetwork(mutate, label){
   // the last build and skips when nothing has changed yet, so pushed first it
   // was skipped: Revert to baseline and Open file could not be undone, and Undo
   // after either went back past your last edit.
+  // While your own airline is set aside, whatever replaces the visiting one is a
+  // visitor too, so the way back to yours stays on screen.
+  const guest = isGuest();
   mutate();
+  if(guest && ownAside()) state.guest = 1;
   if(label) pushUndo(label);
   applyStationConfig(state);
   if(typeof syncFeedModes === "function") syncFeedModes();

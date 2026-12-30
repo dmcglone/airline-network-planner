@@ -367,7 +367,9 @@ td.code .fin{ margin-right:5px }
   border:1px solid color-mix(in srgb, var(--accent) 35%, transparent); background:var(--accent-soft); border-radius:8px;
   font-size:13px; color:var(--ink-2) }
 .practice-band b{ color:var(--ink) }
-.practice-band .btn{ margin-left:auto }
+.practice-band > .btn, .practice-band .pb-btns{ margin-left:auto }
+.practice-band .pb-btns{ display:flex; gap:8px; flex-wrap:wrap }
+.mission .practice-band:only-child{ margin:0 }     /* a shared airline: the band is the whole card */
 .ms-card .note{ margin:2px 0 0 }
 .ms-card .mission-obj{ margin:6px 0 2px }
 .ms-card .mission-obj li{ font-size:13px }
@@ -380,6 +382,18 @@ td.code .fin{ margin-right:5px }
 .mission-best{ display:flex; align-items:baseline; gap:4px 8px; flex-wrap:wrap; font-size:12.5px; color:var(--ink-2); line-height:1.65 }
 .mission-best .stars{ margin-left:0; font-size:14px; letter-spacing:1px }
 .mission-best .mb-v{ font-family:var(--mono); font-size:12px; font-variant-numeric:tabular-nums }
+
+/* a score somebody sent: what to beat, and whether you have */
+.beat{ display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; padding:10px 13px; margin:0 0 12px;
+  border:1px solid var(--line); border-left:3px solid var(--accent); background:var(--surface-2); border-radius:8px;
+  font-size:13px; color:var(--ink-2) }
+.beat > div{ flex:1 1 260px; display:grid; gap:3px }
+.beat b{ color:var(--ink) }
+.beat .beat-t{ display:flex; align-items:baseline; gap:3px 9px; flex-wrap:wrap }
+.beat .stars{ margin-left:0; font-size:14px; letter-spacing:1px }
+.beat .mb-v{ font-family:var(--mono); font-size:12px; font-variant-numeric:tabular-nums }
+.beat.won .beat-s b{ color:var(--ok) }
+.ms-card .beat{ margin:4px 0 2px; background:var(--surface) }
 
 /* what an edit did: answers the edit, so it slides in once and then sits still */
 .readout{ position:fixed; right:16px; bottom:16px; z-index:40; width:min(430px, calc(100vw - 32px));

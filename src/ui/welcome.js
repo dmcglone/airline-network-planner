@@ -99,6 +99,7 @@ function welcomeEvent(t){
    welcome cards and the Missions panel both start here, so Undo brings the old
    airline back either way. False when the starter cannot be loaded. */
 function startAirline(id){
+  const guest = isGuest();      // read first: the lines below replace the state that says so
   if(id === "__example"){
     state = baseline();
   } else if(id === "__empty"){
@@ -115,6 +116,7 @@ function startAirline(id){
     return false;
   }
   state.origin = id;            // which card this airline came from, for the "open now" tag
+  if(guest) state.guest = 1;
   welcomeOpen = false; welcomeFirst = false; drawWelcome();
   // swapNetwork pushes the undo snapshot after the swap, which is the only order
   // that works: it stores the state as of the last finished build.

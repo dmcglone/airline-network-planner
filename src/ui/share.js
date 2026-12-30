@@ -58,7 +58,7 @@ function shareBase(){
 
 /* The link for the network as it stands. */
 async function shareLink(){
-  const json = JSON.stringify(state);
+  const json = plainState();
   const gz = await gzipBytes(json);
   // "z" is gzipped, "r" is raw. Naming the encoding means a browser without
   // CompressionStream can still produce a link the others can read.
@@ -96,11 +96,68 @@ async function doShare(){
     prompt("Copy this link to share or keep your airline:", url);
   }
   // Put it in the address bar too, so a bookmark saves the network rather than
-  // the site. Replace rather than push: this is the same document. A sandboxed
+  // the site. It comes out again at the next change: see dropStaleLink(). Replace rather than push: this is the same document. A sandboxed
   // frame refuses this outright — an opaque origin cannot rewrite its own
   // history — and that is fine: the link is already copied.
   try{
-    if(/^https?:$/.test(location.protocol) && url.startsWith(location.origin))
+    if(/^https?:$/.test(location.protocol) && url.startsWith(location.origin)){
       history.replaceState(null, "", url.slice(location.origin.length));
+      linkShown = plainState();
+    }
   }catch(e){ /* sandboxed: nothing to do, and nothing wrong */ }
 }
+
+/* The address holds a link only while it is true. A link in the address wins
+   over saved work when the page loads, so one left there after an edit undid
+   that edit on the next reload, with nothing to undo. Share's link therefore
+   leaves the address at the first change (save() calls this), and a link that
+   has been opened leaves it at once. */
+let linkShown = null;
+function clearLink(){
+  linkShown = null;
+  try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){ /* sandboxed */ }
+}
+function dropStaleLink(){ if(linkShown !== null && plainState() !== linkShown) clearLink(); }
+
+/* ----- opening a link -----
+   Two kinds arrive: a whole airline (#n=) and a score to beat (#beat=, see
+   beat.js). Either replaces what is on screen, and this browser may hold the
+   only copy of the visitor's own airline. Opening a link used to save straight
+   over it. Now anything saved here is set aside first, the way Play does it, and
+   a band offers the way back. Resolves to true when a link was dealt with. */
+const savedHere = () => { try{ return localStorage.getItem(KEY); }catch(e){ return null; } };
+
+/* Set the airline on screen aside before a link replaces it. False when it had
+   to be and could not, in which case the link must not open. */
+function makeWayForLink(){
+  if(savedHere() === null || isGuest() || setOwnAside()) return true;
+  toast("This browser has no room to set your airline aside, so the link was not opened. Save yours to a file, then try again");
+  return false;
+}
+
+async function openLink(){
+  const target = beatFromHash();
+  if(target !== undefined){
+    clearLink();
+    if(!target){ toast("That score to beat could not be read"); return false; }
+    return openBeat(target);
+  }
+  const shared = await stateFromHash();
+  if(!shared) return false;
+  delete shared.guest;
+  // your own link, reloaded: nothing has arrived
+  if([savedHere(), plainState()].includes(JSON.stringify(shared))){ clearLink(); return true; }
+  if(!makeWayForLink()) return true;
+  const dropped = cleanState(shared);
+  // Somebody's finished mission is their run. Opened as a mission here it would
+  // log their stars as yours.
+  if(missionOf(shared.origin)) delete shared.origin;
+  welcomeOpen = false; welcomeFirst = false; drawWelcome();
+  swapNetwork(() => { state = shared; }, "opening a shared airline");
+  clearLink();
+  toast(`Opened a shared airline: ${state.brand || "unnamed"}`
+    + (dropped ? `. ${dropped} value${dropped === 1 ? "" : "s"} in the link could not be used and ${dropped === 1 ? "was" : "were"} left out` : ""));
+  return true;
+}
+// a link pasted into the address of a page already open changes only the hash
+window.addEventListener("hashchange", () => { openLink(); });

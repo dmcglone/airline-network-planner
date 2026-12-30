@@ -90,27 +90,31 @@ function missionLogAll(){
 }
 function missionLog(id){
   const all = missionLogAll(), v = own(all, id) ? all[id] : null;
-  if(typeof v === "number") return Number.isFinite(v) ? {stars: Math.max(0, Math.min(9, Math.round(v))), at: null, values: null} : null;
+  if(typeof v === "number") return Number.isFinite(v) ? {stars: Math.max(0, Math.min(9, Math.round(v))), at: null, values: null, start: null} : null;
   if(!v || typeof v !== "object") return null;
   const n = Number(v.stars);
   return {stars: Number.isFinite(n) ? Math.max(0, Math.min(9, Math.round(n))) : 0,
     at: typeof v.at === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.at) ? v.at : null,
-    values: Array.isArray(v.values) && v.values.every(x => typeof x === "number" && Number.isFinite(x)) ? v.values : null};
+    values: Array.isArray(v.values) && v.values.every(x => typeof x === "number" && Number.isFinite(x)) ? v.values : null,
+    start: typeof v.start === "number" && Number.isFinite(v.start) ? v.start : null};
 }
 function missionBest(id){ return (missionLog(id) || {stars: 0}).stars; }
 /* Logs a scored network when it beats the record: more stars, or the same stars
    and a better first objective, which is each mission's headline. A result with
-   no stars is not logged. Returns true when this is a new best. */
+   no stars is not logged. The record keeps the mission's `start` as well: when a
+   change to the model moves what the start scores, old figures no longer compare
+   with new ones, so a run with as many stars takes their place. Returns true
+   when this is a new best. */
 function missionRecord(id, S){
   if(!S || !S.stars) return false;
-  const old = missionLog(id), values = S.results.map(r => r.value), o = S.results[0].o;
+  const old = missionLog(id), values = S.results.map(r => r.value), o = S.results[0].o, start = missionOf(id).start;
   const better = !old || S.stars > old.stars || (S.stars === old.stars
-    && (!old.values || (o.kind === "aircraftMax" ? values[0] < old.values[0] : values[0] > old.values[0])));
+    && (!old.values || old.start !== start || (o.kind === "aircraftMax" ? values[0] < old.values[0] : values[0] > old.values[0])));
   if(!better) return false;
   const d = new Date(), p = n => String(n).padStart(2, "0");
   try {
     const all = missionLogAll();
-    all[id] = {stars: S.stars, at: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, values};
+    all[id] = {stars: S.stars, at: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, values, start};
     localStorage.setItem(MISSION_KEY, JSON.stringify(all));
     return true;
   } catch(e){ return false; }
@@ -143,8 +147,12 @@ const MISSION_HOSTS = ["#missionCard", "#missionCardSuggest"];
 function drawMission(){
   const hosts = MISSION_HOSTS.map(s => $(s)).filter(Boolean); if(!hosts.length) return;
   const mi = activeMission();
-  for(const h of hosts) h.hidden = !mi;
-  if(!mi){ for(const h of hosts) h.innerHTML = ""; return; }
+  if(!mi){                                 // no mission, but perhaps somebody else's airline
+    const band = isGuest() ? `<div class="pad">${guestBand()}</div>` : "";
+    for(const h of hosts){ h.hidden = !band; h.innerHTML = band; }
+    return;
+  }
+  for(const h of hosts) h.hidden = false;
   const E = econReady();
   const S = E ? missionScore(M, E, mi) : null;
   if(S) missionRecord(mi.id, S);
@@ -155,13 +163,13 @@ function drawMission(){
       + `<span>${objectiveLabel(o)}</span><span class="mo-v">${r ? objectiveShown(o, r.value) : "…"}</span></li>`;
   }).join("");
   const html = `<h2>${esc(mi.title)} <span class="sub">Mission</span>${S ? starsHTML(S.stars, of) : ""}</h2>`
-    + `<div class="pad">${practiceBand()}<p class="note">${esc(mi.brief)}</p><ul class="mission-obj">${rows}</ul>`
+    + `<div class="pad">${practiceBand()}${beatBand(mi, true)}<p class="note">${esc(mi.brief)}</p><ul class="mission-obj">${rows}</ul>`
     + (S && S.stars === of ? `<p class="mission-play">${PLAY_BUTTON}`
         + `<span class="dim">Your schedule on the map, one day in about a minute.</span></p>` : "")
     + (rec && rec.stars
         ? `<p class="mission-best"><b>Your best</b> ${starsHTML(rec.stars, of)}`
           + (rec.at ? `<span class="dim">${logDay(rec.at)}</span>` : "")
-          + (line ? `<span class="mb-v">${line}</span>` : "") + `</p>`
+          + (line ? `<span class="mb-v">${line}</span>` : "") + beatButton(mi) + `</p>`
         : `<p class="note dim">No stars on this mission yet.</p>`)
     + `<p class="note dim mission-foot">`
     + (S && !S.checksOk ? `<b>No stars while a check is failing.</b> Fix it on the Checks tab first. ` : "")
@@ -183,7 +191,9 @@ function drawMission(){
    reload, and the swap had already saved over your airline. So Play from your
    own airline first sets a copy of it aside in this browser, and while a
    practice airline is open its card offers Back to your airline. Going from one
-   mission to another keeps the same airline aside. */
+   mission to another keeps the same airline aside. Opening a link does the same
+   (share.js). `state.guest` marks the airline open as a visitor while yours is
+   aside; without it, a copy left behind by another tab would pass for yours. */
 let missionsOpen = false;
 const OWN_KEY = "anp-own";               // your airline, set aside while a practice airline is open
 /* The airline set aside, or null. Read back through adoptState(), which checks
@@ -193,15 +203,52 @@ function ownAside(){
     return o && typeof o === "object" && o.state && Array.isArray(o.state.routes) && Array.isArray(o.state.fleet) ? o : null; }
   catch(e){ return null; }
 }
+const starterOf = id => (typeof STARTERS !== "undefined" ? STARTERS : []).find(x => x.id === id) || null;
+/* On a mission's own airline, still under its own name. Renamed, it is yours. */
+const practising = () => { const mi = activeMission(); return !!mi && state.brand === starterOf(mi.id).brand; };
+/* Is the airline open a visitor, with yours aside? A copy written before
+   `guest` existed has no `marked`, and then a practice airline open means yes. */
+const isGuest = () => { const o = ownAside(); return !!o && (!!state.guest || (!o.marked && practising())); };
+/* Put a copy of the airline on screen aside, and mark whatever comes next as a
+   visitor. False when the browser would not store it. */
+function setOwnAside(){
+  try { localStorage.setItem(OWN_KEY, JSON.stringify(Object.assign(exportState(), {marked: 1}))); }
+  catch(e){ return false; }
+  state.guest = 1;
+  return true;
+}
 const ownName = o => o && typeof o.state.brand === "string" && o.state.brand.trim() ? o.state.brand : "your airline";
 function backToOwn(){
   const o = ownAside(); if(!o) return;
   missionsOpen = false; drawMissionsPanel();
-  try { swapNetwork(() => adoptState(o), `back to ${ownName(o)}`); }
+  // the copy goes once it has been read, and inside the swap, so yours is not
+  // taken for another visitor
+  try { swapNetwork(() => { adoptState(o); localStorage.removeItem(OWN_KEY); }, `back to ${ownName(o)}`); }
   catch(e){ toast("Your airline could not be read back: " + e.message); return; }
-  try { localStorage.removeItem(OWN_KEY); } catch(e){}
   goTab("network");
   toast(`Back to ${ownName(o)}`);
+}
+/* Make the visiting airline yours. The one aside goes, so it becomes an Undo
+   step first. */
+function keepGuest(){
+  const o = ownAside(); if(!o) return;
+  const was = ownName(o), now = state.brand || "this airline";
+  cleanState(o.state);
+  try { localStorage.removeItem(OWN_KEY); } catch(e){ return; }
+  delete state.guest; save(); markCommitted();
+  undoStack.push({s: JSON.stringify(o.state), label: `keeping ${now}`}); redoStack = []; paintUndo();
+  drawMission();
+  toast(`${now} is yours now. Undo brings ${was} back until you reload`);
+}
+/* Above the tables while somebody else's airline is open: whose is whose. */
+function guestBand(){
+  const o = ownAside(); if(!o) return "";
+  const mine = esc(ownName(o)), this_ = esc(state.brand || "this airline");
+  return `<div class="practice-band"><span>You have <b>${this_}</b> open. Your airline, <b>${mine}</b>, `
+    + `is set aside in this browser.</span><span class="pb-btns">`
+    + `<button class="btn sm" data-backown="1">Back to ${mine}</button>`
+    + `<button class="btn sm" data-keepguest="1" title="Makes this airline yours. ${mine} leaves this browser.">Keep this one instead</button>`
+    + `</span></div>`;
 }
 /* What a mission's airline is, in a few words: "one hub at Denver, 40 routes,
    41 aircraft". */
@@ -214,9 +261,9 @@ function practiceLine(s){
 /* Above the brief while a practice airline is open: whose airline this is, and
    the way back to yours. */
 function practiceBand(){
-  const mi = activeMission(), s = mi && (typeof STARTERS !== "undefined" ? STARTERS : []).find(x => x.id === mi.id);
+  const mi = activeMission(), s = mi && starterOf(mi.id);
   if(!s) return "";
-  const o = ownAside();
+  const o = isGuest() ? ownAside() : null;
   return `<div class="practice-band"><span><b>${esc(s.brand)}</b> is a practice airline for this mission.`
     + (o ? ` Your airline, <b>${esc(ownName(o))}</b>, is set aside in this browser.` : "") + `</span>`
     + (o ? `<button class="btn sm" data-backown="1">Back to ${esc(ownName(o))}</button>` : "") + `</div>`;
@@ -250,26 +297,27 @@ function drawMissionsPanel(){
     return `<div class="ms-card${now ? " now" : ""}"><div class="ms-head"><span class="wc-name">${esc(mi.title)}</span>`
       + (now ? `<span class="wc-now">Open now</span>` : "") + starsHTML(rec ? rec.stars : 0, of) + `</div>`
       + `<span class="ms-from"><b>${esc(s.brand)}</b>, a practice airline: ${practiceLine(s)}</span>`
-      + `<p class="note">${esc(mi.brief)}</p><ul class="mission-obj">${rows}</ul>`
+      + beatBand(mi) + `<p class="note">${esc(mi.brief)}</p><ul class="mission-obj">${rows}</ul>`
       + `<span class="wc-best">${rec && rec.stars ? "Your best" + (rec.at ? ", " + logDay(rec.at) : "") : "Not flown yet"}</span>`
       + `<div class="ms-foot"><button class="btn${now ? "" : " primary"}" data-mplay="${esc(mi.id)}">`
       + `${now ? "Start again" : rec && rec.stars ? "Play again" : "Play"}</button></div></div>`;
   }).join("");
   const [n, of] = missionStars();
-  // whose airline Play sets aside: this one, or on a practice airline the one already aside
-  const on = activeMission(), aside = on ? ownAside() : null, mine = on ? (aside ? esc(ownName(aside)) : "") : esc(state.brand || "your airline");
+  // Play sets your airline aside, unless one is aside already or this is only a practice run
+  const on = activeMission(), guest = isGuest(), mine = guest ? esc(ownName(ownAside())) : esc(state.brand || "your airline");
   host.innerHTML = `<div class="welcome-inner" role="dialog" aria-modal="true" aria-labelledby="missionsH">`
     + `<h2 id="missionsH">Missions <span class="ms-total">${fmt(n)} of ${fmt(of)} stars</span></h2>`
     + `<p class="note">Missions are puzzles on small practice airlines, separate from yours. Each has three objectives, `
     + `a star for each. No star counts while any of the ten checks fails, and every mission is checked to be winnable `
     + `each time the planner is built. Your best is kept in this browser.</p>`
-    + (on ? practiceBand() : "")
+    + (on ? practiceBand() : guest ? guestBand() : "")
     + `<div class="ms-list">${cards}</div>`
     + `<div class="toolbar" style="padding-left:0"><button class="btn sm" data-msclose="1">Close</button>`
     + `<span class="dim" style="font-size:12.5px">`
-    + (mine ? `Playing sets ${mine} aside in this browser and opens the practice airline. Back to ${mine} brings `
-        + `yours back, even after a reload.`
-      : `Playing replaces this practice airline with another. Undo brings it back.`)
+    + (guest ? `Playing replaces ${esc(state.brand || "this airline")}. ${mine} stays set aside, and Back to ${mine} brings it back.`
+      : practising() ? `Playing replaces this practice airline with another. Undo brings it back.`
+      : `Playing sets ${mine} aside in this browser and opens the practice airline. Back to ${mine} brings `
+        + `yours back, even after a reload.`)
     + `</span></div></div>`;
   const first = host.querySelector("[data-mplay]"); if(first) first.focus();
 }
@@ -282,10 +330,13 @@ function missionsEvent(t){
   if(!t.dataset) return false;
   if(t.dataset.missions){ missionsOpen = true; drawMissionsPanel(); return true; }
   if(t.dataset.backown){ backToOwn(); return true; }
+  if(t.dataset.keepguest){ missionsOpen = false; drawMissionsPanel(); keepGuest(); return true; }
+  if(t.dataset.beatsend){ sendBeat(t.dataset.beatsend); return true; }
+  if(t.dataset.beatoff){ setBeatTarget(t.dataset.beatoff, null); drawMission(); return true; }
   if(t.dataset.mplay){
     missionsOpen = false; drawMissionsPanel();
-    // from your own airline, set it aside; from a practice airline, the one aside stays
-    if(!activeMission()){ try { localStorage.setItem(OWN_KEY, JSON.stringify(exportState())); } catch(e){} }
+    // from your own airline, set it aside; from a visiting one, the one aside stays
+    if(!isGuest() && !practising()) setOwnAside();
     if(startAirline(t.dataset.mplay)) goTab("network");
     return true;
   }

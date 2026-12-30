@@ -182,6 +182,26 @@ Their codes and numbers are drawn into markup all over the page, so a new state
 field that the page reads needs a line there. `verify.py` opens a crafted
 airline all three ways and fails if anything in it runs.
 
+Two kinds of link open the planner, both read by `openLink()` in
+`src/ui/share.js`:
+
+- `#n=` is a whole airline, from Share.
+- `#beat=ptp&v=712000.15.18&s=500` is a score to beat, from Challenge a friend
+  (`src/ui/beat.js`). It names a mission, gives each objective's figure, and
+  says what the starting airline scored when it was flown. It never carries the
+  network, because on a mission that is the answer. No server checks the score.
+
+A link replaces what is on screen, so the visitor's own airline is set aside in
+localStorage (`anp-own`) first, and `state.guest` marks the one open as a
+visitor until they go back or keep it. That flag is about one browser and stays
+out of links and files. A link leaves the address once it is opened, and Share's
+own link leaves it at the next edit; left there, it would win over saved work on
+the next reload.
+
+`start` in a mission is what its starting airline scores on the first objective.
+`verify.py` fails when it moves. After a deliberate model change, set the new
+figure, so that scores sent before it are called out as flown on another version.
+
 ## Model notes
 
 Block time is `ground manoeuvre + distance / cruise speed`, calibrated so

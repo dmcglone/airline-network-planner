@@ -131,6 +131,7 @@ function cleanState(st){
   if("spacing" in st && !own(SPACING, st.spacing)){ st.spacing = "balanced"; n++; }
   if("spare" in st) st.spare = num(st.spare, 0.08);
   if("redeye" in st) st.redeye = num(st.redeye, 1);
+  if("guest" in st){ if(st.guest) st.guest = 1; else delete st.guest; }
   return n;
 }
 
@@ -189,7 +190,14 @@ function load(){
         reconcileGeom(p.fleet); return p; }  } }catch(e){}
   return baseline();
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+function save(){
+  try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+  if(typeof dropStaleLink === "function") dropStaleLink();   // the address may still hold the airline as it was
+}
+/* The airline as anyone else should get it. `guest` says that your own airline
+   is set aside while this one is open (missions.js), which is a fact about this
+   browser, so it stays out of links and files. */
+function plainState(){ return JSON.stringify(Object.assign({}, state, {guest: undefined})); }
 
 /* ---------- portable state: export / import ----------
    Everything the UI can change must round-trip through here. If a number moves
@@ -246,7 +254,7 @@ function exportState(){
   return { app:APP_ID, schema:STATE_SCHEMA,
            exported:new Date().toISOString(),
            config: currentConfig(),
-           state: JSON.parse(JSON.stringify(state)),
+           state: JSON.parse(plainState()),
            metrics: headline() };
 }
 /* Take an exported airline as the current one, checked and cleaned like any
@@ -262,6 +270,7 @@ function adoptState(obj){
   applyConfig(o.config);
   state = JSON.parse(JSON.stringify(st));
   cleanState(state);
+  delete state.guest;                            // this browser's business, never a file's
   reconcileGeom(state.fleet);
   if(!state.brand) state.brand = BRAND.name;
   if(!state.code)  state.code  = BRAND.code;

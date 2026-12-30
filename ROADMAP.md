@@ -412,8 +412,18 @@ measured.
   one-line summary. It moves the map's clock and filter only, and Done puts
   them back.
 
+- **Score to beat** (`src/ui/beat.js`, December 2026). A finished mission offers
+  Challenge a friend: a link with the score and the starting airline, never the
+  solution. The mission card then shows what to beat, and the readout says when
+  an edit does it. Compared on the first objective, at the precision it is
+  printed. No server, so a score is taken on trust. No leaderboard and no weekly
+  challenge, by decision. Built with it: a link no longer replaces the visitor's
+  saved airline, and a finished mission opened from a Share link no longer logs
+  its stars as the visitor's.
+
 **Still open.** A logbook of planning firsts; a readout for non-route edits;
-more missions; leaderboards, which need the public site. One
+more missions; leaderboards, which need the public site and a server that flies
+each entry again. One
 honest caveat: mission objectives score the network as rebuilt, so a lucky
 reshuffle counts toward a star even though the readout never credits it to an
 edit. The schedule is real either way, but a player can feel it as noise.

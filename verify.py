@@ -92,12 +92,17 @@ def check_starters(pg):
             M = build();
             const a = missionScore(M, econOf(M), mi);
             return {title: mi.title, of: mi.objectives.length, before: b.stars, after: a.stars,
+                    start: mi.start, scored: beatFigure(mi.objectives[0], b.results[0].value),
                     values: a.results.map(r => Math.round(r.value))}; }""", sid)
         if ms:
             ok = ms["after"] == ms["of"] and ms["before"] < ms["of"]
             out.append((f"  mission", ok,
                         f"{ms['title']}: {ms['before']} of {ms['of']} stars at the start, "
                         f"{ms['after']} with the reference solution {ms['values']}"))
+            # what a score-to-beat link compares, so an old score is not passed off as fair
+            out.append(("  mission start", ms["start"] == ms["scored"],
+                        f"scores {ms['scored']} on its first objective"
+                        + ("" if ms["start"] == ms["scored"] else f", but starters.json says {ms['start']}")))
 
     # leave the page on the shipped network, so anything after this sees it
     pg.evaluate("()=>{ state = load(); applyStationConfig(state); M=build(); draw(); }")
@@ -214,6 +219,132 @@ def _open_and_tour(sp, errs, how, pg, page_url, crafted):
             else json.dumps(r) + (f" page errors: {errs[:2]}" if errs else ""))
 
 
+# A visitor's own airline, unlike anything a link brings: a name and 12 routes.
+OWN = """() => { startAirline('__example'); state.brand = 'Own Air'; delete state.origin;
+    state.routes = state.routes.slice(0, 12); swapNetwork(() => {}, 'mine'); return JSON.stringify(state.routes); }"""
+SEEN = """() => ({brand: state.brand, routes: JSON.stringify(state.routes), n: state.routes.length,
+    saved: (JSON.parse(localStorage.getItem(KEY) || '{}')).brand, hash: location.hash, mission: (activeMission() || {}).id || '',
+    band: ($('#missionCard').innerText || '').replace(/\\s+/g, ' '), back: !!$('#missionCard [data-backown]'),
+    beat: ($('#missionCard .beat') || {className: ''}).className, welcome: !$('#welcome').hidden})"""
+
+def check_links(b, page_url):
+    """Opening a link must not cost anybody their airline, and a score to beat
+    must not give the answer away.
+
+    Until 30 Dec 2026 a Share link was saved straight over the visitor's own
+    airline with nothing to undo, and the link Share leaves in the address undid
+    every later edit on the next reload. Each case ends in a reload, because
+    that is where both were lost.
+    """
+    out = []
+    def case(name, fn):
+        sp = b.new_page(viewport={"width":1480,"height":1050})
+        sp.set_default_timeout(8000)                    # a missing button fails now, not in 30 seconds
+        errs = []; sp.on("pageerror", lambda e: errs.append(str(e)))
+        sp.on("dialog", lambda d: d.dismiss())          # Share's fallback where there is no clipboard
+        try: note, good = fn(sp)
+        except Exception as e: note, good = "threw: " + str(e).splitlines()[0][:160], False
+        out.append((name, good and not errs, note + (f" page errors: {errs[:2]}" if errs else "")))
+        sp.close()
+    def go(sp, frag=""):
+        sp.goto("about:blank"); sp.goto(page_url + frag); settle(sp)
+    def settle(sp):
+        sp.wait_for_function("()=>demandSettled && econReady()", timeout=20000); sp.wait_for_timeout(500)
+    def look(sp): return sp.evaluate(SEEN)
+
+    # what the two links are made from: a friend's airline, and each mission won
+    mk = b.new_page(); mk.goto(page_url); settle(mk)
+    friend = mk.evaluate("""async () => { loadStarter('hub'); state.origin = 'hub'; state.brand = 'Friend Air'; state.guest = 1;
+        const l = await shareLink(); return l.slice(l.indexOf('#')); }""")
+    beats = {}
+    for mid in mk.evaluate("()=>allMissions().map(x=>x.mi.id)"):
+        mk.evaluate("""(id) => { startAirline(id); for(const s of missionOf(id).solution) applyMissionStep(state.routes, s);
+            swapNetwork(() => {}, 'solve'); }""", mid)
+        settle(mk)
+        beats[mid] = mk.evaluate("(id)=>{ const r = beatRun(missionOf(id)); if(!r) return null;"
+                                 " const l = beatLink(r); return l.slice(l.indexOf('#')); }", mid)
+    mk.close()
+
+    def over_saved(sp):
+        go(sp); mine = sp.evaluate(OWN); sp.wait_for_timeout(300)
+        go(sp, friend); a = look(sp)
+        sp.reload(); settle(sp); r = look(sp)
+        sp.click("#missionCard [data-backown]"); settle(sp); z = look(sp)
+        sp.reload(); settle(sp); zz = look(sp)
+        good = (a["brand"], a["back"], a["hash"], a["mission"]) == ("Friend Air", True, "", "") and r["brand"] == "Friend Air" \
+            and r["back"] and all(x["brand"] == "Own Air" and x["routes"] == mine and not x["back"] for x in (z, zz))
+        return ("set aside, still there after a reload, and Back restores it exactly" if good
+                else json.dumps([{k: v for k, v in x.items() if k != "routes"} for x in (a, r, z, zz)])), good
+    case("over saved work", over_saved)
+
+    def two_links(sp):
+        go(sp); mine = sp.evaluate(OWN); sp.wait_for_timeout(300)
+        go(sp, friend); go(sp, beats["ptp"]); a = look(sp)
+        sp.evaluate("()=>startAirline('__empty')"); settle(sp); e = look(sp)
+        sp.click("#missionCard [data-backown]"); settle(sp); z = look(sp)
+        good = a["mission"] == "ptp" and a["back"] and e["back"] and z["routes"] == mine
+        return ("a second link and starting over both leave yours aside" if good else str([a["band"][:120], e["band"][:120], z["brand"]])), good
+    case("link after link", two_links)
+
+    def undo_keep(sp):
+        go(sp); mine = sp.evaluate(OWN); sp.wait_for_timeout(300)
+        go(sp, friend); sp.click("#btnUndo"); settle(sp); u = look(sp)
+        sp.evaluate("()=>{ state.routes.pop(); rebuild(); }"); sp.wait_for_timeout(500); settle(sp); edited = look(sp)["routes"]
+        go(sp, friend); sp.click("#missionCard [data-backown]"); settle(sp); again = look(sp)
+        go(sp, friend); sp.click("#missionCard [data-keepguest]"); settle(sp); k = look(sp)
+        sp.click("#btnUndo"); settle(sp); ku = look(sp)
+        good = u["routes"] == mine and not u["back"] and again["routes"] == edited and k["brand"] == "Friend Air" \
+            and not k["back"] and ku["routes"] == edited
+        return ("Undo brings yours back, a later link sets aside the newer copy, Keep can be undone" if good
+                else str([u["brand"], u["back"], again["n"], k["brand"], k["back"], ku["n"]])), good
+    case("Undo and Keep", undo_keep)
+
+    def share_edit(sp):
+        go(sp); sp.evaluate(OWN); sp.wait_for_timeout(300)
+        sp.evaluate("async()=>{ SITE.url = ''; await doShare(); }"); h = look(sp)["hash"]
+        sp.evaluate("()=>{ state.routes.pop(); rebuild(); }"); sp.wait_for_timeout(500)
+        sp.reload(); settle(sp); a = look(sp)
+        good = h.startswith("#n=") and a["n"] == 11 and a["hash"] == "" and not a["back"]
+        return ("the edit survives and the link has left the address" if good else str([h[:8], a["n"], a["hash"][:8], a["back"]])), good
+    case("Share, edit, reload", share_edit)
+
+    for mid, frag in beats.items():
+        def score(sp, mid=mid, frag=frag):
+            import re
+            if not frag or not re.fullmatch(r"#beat=\w+&v=[\d.]+&s=-?\d+", frag): return f"link carries more than a score: {frag}", False
+            go(sp); mine = sp.evaluate(OWN); sp.wait_for_timeout(300)
+            go(sp, frag); a = look(sp)
+            fresh = sp.evaluate("(id)=>JSON.stringify(state.routes) === JSON.stringify(STARTERS.find(s=>s.id===id).state.routes)", mid)
+            sp.reload(); settle(sp); r = look(sp)
+            solve = """(id) => { for(const s of missionOf(id).solution) applyMissionStep(state.routes, s); swapNetwork(() => {}, 'solve'); }"""
+            sp.evaluate(solve, mid); settle(sp); m = look(sp)
+            # a lower score to the same mission keeps the run in progress, and is beaten by it
+            low = sp.evaluate("(id)=>beatLink({id, start: missionOf(id).start, values: missionOf(id).objectives.map(o=>o.min ?? o.max)}).split('#')[1]", mid)
+            sp.evaluate("(h)=>{ location.hash = h; }", low); sp.wait_for_timeout(500); settle(sp); w = look(sp)
+            sp.click("#missionCard [data-backown]"); settle(sp); z = look(sp)
+            good = a["mission"] == mid and fresh and "behind" in a["beat"] and a["back"] and not a["welcome"] and "behind" in r["beat"] \
+                and "match" in m["beat"] and "won" in w["beat"] and w["routes"] == m["routes"] and z["routes"] == mine
+            return ("opens the start with only the score, then matched, then beaten" if good
+                    else json.dumps({"fresh": fresh, "beats": [x["beat"] for x in (a, r, m, w)], "back": z["brand"]})), good
+        case(f"score to beat: {mid}", score)
+
+    def bad(sp):
+        hits = []
+        for frag in ("#beat=ptp&v=%3Cimg%20src%3Dx%20onerror%3D1%3E.15.18&s=500", "#beat=nope&v=1.2.3&s=1", "#beat=ptp&v=1.15.18&s=500",
+                     "#beat=ptp&v=900000.15&s=500", "#beat=__proto__&v=1&s=1", "#beat="):
+            go(sp, frag); s = look(sp)
+            if not s["welcome"] or s["beat"] or s["hash"] or s["saved"]: hits.append(frag)
+        return ("six bad links ignored, first-visit screen still shown" if not hits else f"taken: {hits}"), not hits
+    case("bad score links", bad)
+
+    def old(sp):
+        go(sp, beats["ptp"].rsplit("=", 1)[0] + "=123"); s = look(sp)
+        good = "different version" in s["band"]
+        return ("called out as flown on different figures" if good else s["band"][:160]), good
+    case("score from old figures", old)
+    return out
+
+
 def check_retimed(pg):
     """An edit re-times the whole schedule, so a rule the builder honours on only
     some paths breaks somewhere the edit never touched. Until 28 Oct 2026 a day
@@ -255,6 +386,7 @@ def main():
         retimed_report = check_retimed(pg)
         starter_report = check_starters(pg)
         shared_report = check_untrusted(b, pg, page_url)
+        links_report = check_links(b, page_url)
         b.close()
     srv.shutdown()
 
@@ -279,6 +411,11 @@ def main():
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
     print("\na crafted airline (somebody else's data must not run here):")
     for name, good, note in shared_report:
+        ok &= good
+        print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
+
+    print("\nopening a link (nobody's own airline may be lost):")
+    for name, good, note in links_report:
         ok &= good
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
 

@@ -9,7 +9,7 @@
   "livery": "starting colour (#RRGGBB) and tail mark (band, chevron, disc, star, code); the player can change both",
   "state": "partial state overlaid on baseline(): stations, roles, routes, roster, feed, spacing, redeye, spare",
   "expect": "metrics this starter must produce. verify.py asserts these and that all ten checks pass. A starter with no expect block is a starter that can rot silently.",
-  "mission": "optional. A title, a brief, three objectives (connections at a station, aircraftMax, profitMeasured, deps, routes) and a reference solution (add or remove steps). verify.py plays the solution and fails unless the start earns fewer than all the stars and the solution earns all of them. Thresholds were set from a reference path searched on 27 Oct 2026; if one stops being reachable, behaviour changed: find the cause before moving the number."
+  "mission": "optional. A title, a brief, three objectives (connections at a station, aircraftMax, profitMeasured, deps, routes) and a reference solution (add or remove steps). `start` is what the starting airline scores on the first objective (thousands of dollars a day for money): a score-to-beat link carries it, so a score flown before the figures moved can be told from a fair one. If verify.py says it moved, the model changed: find the cause, then set the new figure so that old links are called out. verify.py plays the solution and fails unless the start earns fewer than all the stars and the solution earns all of them. Thresholds were set from a reference path searched on 27 Oct 2026; if one stops being reachable, behaviour changed: find the cause before moving the number."
  },
  "starters": [
   {
@@ -234,6 +234,7 @@
    },
    "mission": {
     "title": "Make every aircraft earn",
+    "start": 500,
     "brief": "Silver State flies 15 routes from Las Vegas on 19 A320s, and not every route pays for the aircraft it ties up. Earn more from a network the same size, on one aircraft fewer.",
     "objectives": [
      {"kind": "profitMeasured", "min": 650000},
@@ -800,6 +801,7 @@
    },
    "mission": {
     "title": "Make Denver connect",
+    "start": 5355,
     "brief": "Front Range runs 40 spokes through banked complexes at Denver on all 41 aircraft it owns. Not every spoke earns its aircraft or feeds the banks. Sell more connections through Denver and earn more, on fewer aircraft.",
     "objectives": [
      {"kind": "connections", "at": "DEN", "min": 5550},

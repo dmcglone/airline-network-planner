@@ -142,6 +142,11 @@ function paintReadout(R){
     if(lines.length || a.stars !== b.stars)
       mission = `<div class="ro-mission">${starsHTML(a.stars, of)} ${lines.join(" ")}`
         + (won ? ` ${PLAY_BUTTON}` : "") + `</div>`;
+    // the score you were sent, on the edit that passes it
+    const t = beatTarget(mi.id), was = t && beatStatus(mi, t, b.results.map(r => r.value), b.stars),
+      is = t && beatStatus(mi, t, a.results.map(r => r.value), a.stars);
+    if(is && is !== was && is !== "behind")
+      mission += `<div class="ro-mission"><b>${is === "won" ? "You beat the score you were sent." : "You matched the score you were sent."}</b></div>`;
   }
   h.innerHTML = `<div class="ro-head"><span>${head}</span>`
     + `<button class="ro-x" type="button" aria-label="Dismiss">×</button></div>`

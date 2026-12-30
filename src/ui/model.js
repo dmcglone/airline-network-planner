@@ -49,8 +49,12 @@ function gettingStartedHTML(){
     + `<p class="note"><b>Keeping your airline.</b> Your work is saved in this browser, which is `
     + `not permanent. Safari in particular discards it after about a week away. Share puts the `
     + `whole airline in a link you can keep or send to somebody. Save to file keeps a copy on `
-    + `your computer, and Open file brings it back. `
+    + `your computer, and Open file brings it back. Opening somebody's link sets your airline aside `
+    + `first, with a button on the Network tab to go back to it. `
     + `Undo goes back twenty-five steps.</p>`
+    + `<p class="note"><b>Daring somebody.</b> Win every star on a mission and Challenge a friend `
+    + `copies a link with your score. It opens the mission's starting airline and leaves your `
+    + `solution out. Nothing checks the score, so send it to people you trust.</p>`
     + `<p class="note"><b>Words you do not recognise</b> are dotted in the notes on every page. `
     + `Click one for its definition, or read the Glossary here.</p></div></div>`;
 }
