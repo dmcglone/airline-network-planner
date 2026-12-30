@@ -202,13 +202,16 @@ def _flight_bounds(b, page_url):
             const v = st.routes.flatMap(r => Object.values(r.mix));
             if(v.some(x => !Number.isInteger(x) || x < 0 || x > 30)) bad.push(name + ': a count of ' + v.find(x => !Number.isInteger(x) || x < 0 || x > 30));
             if(v.reduce((a, x) => a + x, 0) > 5000) bad.push(name + ': ' + v.reduce((a, x) => a + x, 0) + ' turns');
-            if(st.routes.length > 2000 || st.fleet.length > 40 || st.stations.length > 400) bad.push(name + ': a list too long');
+            if(st.routes.length > 2000 || st.fleet.length > 40 || st.stations.length > 60) bad.push(name + ': a list too long');
+            if(new Set(st.fleet.map(f => f.t)).size !== st.fleet.length || new Set(st.stations).size !== st.stations.length) bad.push(name + ': something listed twice');
             if(st.fleet.some(f => ['kt','gnd','turn','rng','util','F','PE','Y'].some(k => f[k] < 0))) bad.push(name + ': a number below zero');
             if(!left) bad.push(name + ': nothing reported as left out'); };
           for(const n of [1e6, 1e308, 2.5, -7]) look(String(n), st => { st.routes[0].mix = {A320: n}; });
           look('30 everywhere', st => { for(const r of st.routes) for(const t of TYPES) r.mix[t] = 30; });
           look('repeated routes', st => { const b = copy(st.routes); for(let i = 0; i < 20; i++) st.routes.push(...copy(b)); });
           look('repeated stations', st => { st.stations = Array(5000).fill(st.stations[0]); });
+          look('every airport a base', st => { st.stations = Object.keys(AP); });
+          look('repeated types', st => { for(let i = 0; i < 40; i++) st.fleet.push(copy(st.fleet[i % 3])); });
           look('many types', st => { for(let i = 0; i < 300; i++) st.fleet.push(Object.assign(copy(st.fleet[0]), {t: 'T' + i})); });
           look('negative times', st => { for(const f of st.fleet){ f.kt = -1; f.turn = -1e6; f.gnd = -1e6; } });
           // an airline the planner made must come through exactly as it went in
@@ -266,9 +269,10 @@ def _config_bounds(b, page_url):
     try:
         sp.goto(page_url); sp.wait_for_timeout(3000)
         r = sp.evaluate("""() => { const was = JSON.stringify(currentConfig());
-          applyConfig({redDep: [0, 1e15], redDepEvening: [1e15, 0], spokeEarliest: -1e15, redArr: 1e15, mct: -5});
+          applyConfig({redDep: [0, 1e15], redDepEvening: [1e15, 0], spokeEarliest: -1e15, redArr: 1e15, mct: -5,
+                       stations: STA.concat(Array(5000).fill(STA[0])), banks: {Hub: Array(5000).fill(480), Focus: []}});
           const now = JSON.stringify(currentConfig()); return {same: was === now, now}; }""")
-        return ("config numbers", r["same"], "out-of-day windows and minutes refused" if r["same"]
+        return ("config numbers", r["same"], "out-of-day windows, repeated stations and endless banks refused" if r["same"]
                 else "taken: " + r["now"][:220])
     except Exception as e:
         return ("config numbers", False, "threw: " + str(e).splitlines()[0][:160])

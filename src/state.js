@@ -88,10 +88,13 @@ function reconcileGeom(fleet){
    through in a few seconds: up to 10,000 flights a day, six times the example
    airline. Until 30 Dec 2026 a link could ask for a million flights on one
    route, which froze the page, and again on every visit once it was saved. */
-const MAX_FREQ = 30, MAX_TURNS = 5000, MAX_ROUTES = 2000, MAX_TYPES = 40;
+const MAX_FREQ = 30, MAX_TURNS = 5000, MAX_ROUTES = 2000, MAX_TYPES = 40, MAX_STATIONS = 60, MAX_BANKS = 48;
 const TYPE_CODE_RE = /^[A-Z0-9-]{1,5}$/;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const isStationCode = s => typeof s === "string" && own(AP, s);
+/* The bases in a link or a file: real airports, each once, and no more than
+   MAX_STATIONS, because the build looks at every pair of them. */
+const stationList = a => [...new Set((Array.isArray(a) ? a : []).filter(isStationCode))].slice(0, MAX_STATIONS);
 const isTypeCode = t => typeof t === "string" && TYPE_CODE_RE.test(t);
 const TYPE_DEFAULTS = {F:0, PE:0, Y:0, rng:2500, kt:450, gnd:35, turn:45, util:11};
 
@@ -109,7 +112,9 @@ function cleanState(st){
   const within = (v, hi, whole) => { const x = Math.min(hi, Math.max(0, whole ? Math.round(v) : v)); if(x !== v) n++; return x; };
   const obj = o => (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
 
-  st.fleet = keep(st.fleet, f => f && typeof f === "object" && isTypeCode(f.t), MAX_TYPES);
+  // each type once: the build goes through the list, so a repeat flies its routes again
+  const types = new Set();
+  st.fleet = keep(st.fleet, f => f && typeof f === "object" && isTypeCode(f.t) && !types.has(f.t) && types.add(f.t), MAX_TYPES);
   for(const f of st.fleet){
     const base = FLEET_BASE.find(b => b.t === f.t) || {};
     for(const k in TYPE_DEFAULTS) if(k in f) f[k] = within(num(f[k], k in base ? base[k] : TYPE_DEFAULTS[k]), Infinity);
@@ -132,7 +137,7 @@ function cleanState(st){
     if("red" in r && typeof r.red !== "number") r.red = r.red ? 1 : 0;
   }
 
-  if("stations" in st) { const seen = new Set(); st.stations = keep(st.stations, s => isStationCode(s) && !seen.has(s) && seen.add(s)); }
+  if("stations" in st){ const was = Array.isArray(st.stations) ? st.stations.length : 0; st.stations = stationList(st.stations); n += was - st.stations.length; }
   if("roles" in st){
     const o = st.roles = obj(st.roles);
     for(const k of Object.keys(o)){
@@ -239,13 +244,13 @@ function applyConfig(c){
   const isNum = x => typeof x === "number" && Number.isFinite(x);
   const mins = a => Array.isArray(a) && a.every(isNum);
   const pick = (o, ok) => Object.fromEntries(Object.entries(o).filter(ok));
-  const sta = Array.isArray(c.stations) ? c.stations.filter(isStationCode) : [];
+  const sta = stationList(c.stations);
   if(sta.length) STA = sta;
   if(c.roles && typeof c.roles==="object")
     ROLE = pick(c.roles, ([k, v]) => isStationCode(k) && own(ROLE_LABEL, v));
   if(c.banks && typeof c.banks==="object")
     BANKS = JSON.parse(JSON.stringify(Object.assign({}, BANKS,
-      pick(c.banks, ([k, v]) => own(ROLE_LABEL, k) && mins(v)))));
+      pick(c.banks, ([k, v]) => own(ROLE_LABEL, k) && mins(v) && v.length > 0 && v.length <= MAX_BANKS))));
   if(c.curfew && typeof c.curfew==="object")
     CURFEW = JSON.parse(JSON.stringify(pick(c.curfew, ([k, v]) => isStationCode(k) && mins(v) && v.length===2)));
   // Minutes of the day, and windows of them. The engine walks a red-eye window and
