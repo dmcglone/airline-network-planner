@@ -1,5 +1,5 @@
 /* ----- getting started -----
-   Three things to do, not a tour. A step-through overlay teaches the chrome,
+   Four things to do, not a tour. A step-through overlay teaches the chrome,
    and the chrome is the easy part here. The domain is the hard part. Each action below
    names a real button and says what it will teach, so somebody can do it, see
    something change, and understand why.
@@ -9,6 +9,11 @@
    is it worth looking at what was built. */
 
 const GETTING_STARTED = [
+ ["Start an airline of your own",
+  "Press Start a different airline in Settings. Give it a name and colours, then pick a home on the "
+  + "map. The brighter the light, the more people fly from there. The planner lists the routes that "
+  + "should earn most, which is an estimate from passenger numbers and fares, and you choose which "
+  + "to fly. You begin with the aircraft those routes need."],
  ["Add a flight and watch the whole day change",
   "On the Network tab, find a route and type a number into one of the aircraft columns, "
   + "say a second daily A320. Then look up at the metrics along the top. Aircraft, block hours, "
@@ -29,7 +34,7 @@ const GETTING_STARTED = [
 
 function gettingStartedHTML(){
   return `<div class="panel"><h2>Getting started `
-    + `<span class="sub">Three things to try, in this order</span></h2>`
+    + `<span class="sub">Four things to try, in this order</span></h2>`
     + `<div class="pad"><p class="note">You are planning an airline. You choose which markets to `
     + `serve, how often, and with what aircraft; the planner works out every flight, which `
     + `aircraft flies it, when it goes, and where each one spends the night. Then it checks its `

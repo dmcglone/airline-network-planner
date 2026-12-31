@@ -52,6 +52,12 @@ function drawEcon(){
   if(E.err){ $("#econ").innerHTML =
     `<p class="note">The cost model could not run: ${esc(String(E.err))}</p>`;
     return; }
+  // Nothing flown costs nothing and earns nothing, and every share of that is a division by none.
+  if(!M.flights.length){
+    $("#econKpis").innerHTML = `<p class="note">Nothing is flying yet. Add a route on the Network tab and what it costs and earns is worked out here.</p>`;
+    for(const id of ["econBases", "econCost", "econStage", "econType", "econWorst", "econRouteNote", "econBest"]) $("#" + id).innerHTML = "";
+    $("#econBasesPanel").hidden = true; return;
+  }
   const C = E.cost, R = E.rev, T = C.totals;
   const contrib = R.stats.rev - T.direct, op = R.stats.rev - T.allocated;
 

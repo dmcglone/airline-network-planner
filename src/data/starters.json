@@ -15,7 +15,7 @@
   {
    "id": "ptp",
    "name": "Point-to-point base",
-   "blurb": "One base, fifteen markets, a single gauge. No banks and no connecting intent: every aircraft goes out and comes back. The simplest complete airline.",
+   "blurb": "One base and one aircraft type. Every flight goes out and comes back, which is the simplest airline there is.",
    "brand": "Silver State Air",
    "code": "7S",
    "livery": {"color": "#4A5A6A", "color2": "#5BB6EE", "scheme": "dipped", "mark": "chevron"},
@@ -252,7 +252,7 @@
   {
    "id": "hub",
    "name": "Connecting hub",
-   "blurb": "One hub running banked complexes so connections work, with forty markets and three gauges. Bank times, gate contention and feed all start to matter.",
+   "blurb": "Forty routes that meet at one hub, timed so people can change planes there.",
    "brand": "Front Range Airways",
    "code": "6F",
    "livery": {"color": "#2F6B3A", "color2": "#E0A526", "scheme": "sweep", "mark": "star"},

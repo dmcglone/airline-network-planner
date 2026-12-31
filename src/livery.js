@@ -400,7 +400,7 @@ function liverySideView(f, px, opt){
   // It stops short of the winglet. A name too long to be large goes above the
   // windows, because small letters with windows through them can't be read.
   const xw = L * (rear ? 0.42 : 0.3), k = rear ? 0.9 : 1, wx = v => xw + D * v * k;
-  const name = String((state && state.brand) || "").trim(), em = lvTextEm(name) || 1;
+  const name = String((opt && opt.name) || (state && state.brand) || "").trim(), em = lvTextEm(name) || 1;
   // Moved, it keeps to the same room: ahead of the winglet, or of the wing's root
   // once it is low enough to be behind the wing. A name too long for that short
   // stretch stays above the wing, however low it is dragged.

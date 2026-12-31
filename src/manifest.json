@@ -36,6 +36,7 @@
  "src/ui/connectivity.js",
  "src/ui/stationroles.js",
  "src/ui/share.js",
+ "src/ui/start.js",
  "src/ui/welcome.js",
  "src/ui/airline.js",
  "src/ui/glossary.js",

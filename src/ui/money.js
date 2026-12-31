@@ -61,7 +61,7 @@ function drawKpis(){
       `${op < 0 ? "loss" : "profit"} on ${esc(moneyK(rev))} revenue`, "econ", op < 0,
       "Revenue less every cost, including aircraft ownership and overhead");
     lf = card("Load factor", `${Math.round(E.rev.lf * 100)}%`,
-      `${Math.round(E.rev.stats.conn / E.rev.stats.pax * 100)}% of passengers connect`, "econ", false,
+      E.rev.stats.pax ? `${Math.round(E.rev.stats.conn / E.rev.stats.pax * 100)}% of passengers connect` : "no passengers yet", "econ", false,
       "Seats filled across the whole schedule");
   } else {
     const wait = demandSettled ? "working it out" : "loading demand";

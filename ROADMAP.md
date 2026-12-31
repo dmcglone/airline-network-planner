@@ -643,6 +643,17 @@ OpenStreetMap had done most of the job.
   first opens. Left out: beaches, rivers, and the true shape of a few islets, which
   are drawn as the ground round their runway.
 
+- **Start your own airline.** Built 31 December 2026. The first screen asks for a
+  name, two colours and a home, on a map of the airports at night where a light is
+  as bright as the passengers it handles. The eight routes that should earn most
+  from there are offered and up to five ticked, on an A320 or on the type that
+  suits a smaller place. The airline is tried out beside the open one with
+  `withAirline()`, so nothing changes until the button is pressed, and Undo brings
+  the old one back. It replaced the "Nothing at all" card, which opened a blank
+  table at an airport nobody had picked and printed NaN on two tabs. Left out:
+  choosing the aircraft type yourself, more than one base, and the tail mark, all
+  of which Settings, Stations and Fleet have.
+
 ---
 
 ## Sequencing

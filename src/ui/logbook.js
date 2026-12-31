@@ -20,7 +20,7 @@ const FIRSTS = [
   {id: "cut",    page: 0, ink: 1, shape: "rect", say: "Better without", how: "Stop flying a route and earn more"},
   {id: "feed",   page: 0, ink: 0, shape: "round", say: "A hundred more", how: "Gain 100 connections a day with one change"},
   {id: "feeder", page: 0, ink: 2, shape: "oval", say: "Worth the loss", how: "Add a route that loses money itself and still earns the airline more"},
-  {id: "none",   page: 0, ink: 3, shape: "hex", say: "From nothing", how: "Start with no routes and reach ten, with every check passing"},
+  {id: "none",   page: 0, ink: 3, shape: "hex", say: "From nothing", how: "Start your own airline and reach ten routes, with every check passing"},
   {id: "base",   page: 1, ink: 2, shape: "oval", say: "New base", how: "Add a station"},
   {id: "hub",    page: 1, ink: 0, shape: "hex", say: "Made a hub", how: "Turn one of your stations into a hub"},
   {id: "type",   page: 1, ink: 1, shape: "round", say: "New type", how: "Fly an aircraft type you didn't before"},

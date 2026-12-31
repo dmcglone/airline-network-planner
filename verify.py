@@ -658,6 +658,63 @@ def check_route_card(b, page_url):
     sp.close(); return out
 
 
+def check_start(b, page_url):
+    """Starting your own airline, by hand: what you chose is what opens, trying
+    things out touches nothing, and no page of an airline with nothing in it
+    prints NaN. Until 31 Dec 2026 an empty airline said NaN on two of them."""
+    out = []; errs = []
+    ready = "()=>typeof demandSettled !== 'undefined' && demandSettled && $('#kpis').getAttribute('aria-busy') !== 'true' && !!econReady()"
+    at = "(a)=>{ $('#stMap').scrollIntoView({block: 'center'}); const c = $('#stMap').getBoundingClientRect(), [x, y] = startXY(ST.F, netAt(a)); return [c.left + x, c.top + y]; }"
+    look = """()=>({brand: state.brand, code: state.code, sta: STA.join(), roles: JSON.stringify(state.roles), routes: state.routes.map(r => r.o + r.d + JSON.stringify(r.mix)).join(), color: state.livery.color, color2: state.livery.color2 || '',
+        fails: failsOf(M), short: M.fleet.reduce((a, f) => a + f.short, 0), air: M.totals.totalFleet, deps: M.totals.deps, tab, open: !$('#welcome').hidden})"""
+    def say(name, good, fine, bad): out.append((name, bool(good), fine if good else json.dumps(bad, ensure_ascii=False)[:500]))
+    def page(route=None, **o):
+        sp = b.new_context(**(o or {"viewport": {"width": 1440, "height": 900}})).new_page(); sp.set_default_timeout(15000); sp.on("pageerror", lambda e: errs.append(str(e)))
+        if route: sp.route("**/demand.*.json", route)
+        return sp
+    def settle(sp): sp.wait_for_timeout(180); sp.wait_for_function(ready)
+    def home(sp, q): sp.fill("#stHome", q); sp.press("#stHome", "Enter"); sp.wait_for_timeout(150)
+    try:
+        # the whole way through, with a mouse
+        sp = page(); sp.goto(page_url); settle(sp); was = sp.evaluate("()=>JSON.stringify([state, M.totals, STA, TYPES, FLEET_PINNED, Object.keys(SPEC)])"); first = sp.evaluate(look)
+        off = sp.evaluate("()=>$('#stGo').disabled"); sp.fill("#stName", "Blue <img src=x onerror=window.__xss=1> Air"[:40]); sp.click("[data-stcol='#0F766E']"); sp.click("[data-stcol2='#C56A12']")
+        sp.mouse.click(*sp.evaluate(at, "DEN")); sp.wait_for_timeout(200); offer = sp.evaluate("()=>({home: ST.home, picks: [...ST.picks.keys()], list: ST.offer.map(o => o.d)})")
+        drop = offer["picks"][0]; sp.uncheck(f"[data-stpick='{drop}']"); far = sp.evaluate("()=>cityLights().slice().reverse().map(x => x[0]).find(c => !ST.offer.some(o => o.d === c) && dist('DEN', c) > 500 && dist('DEN', c) < 1500)")
+        sp.mouse.click(*sp.evaluate(at, far)); sp.wait_for_timeout(150); picks = sp.evaluate("()=>[...ST.picks].map(([d, n]) => 'DEN' + d + JSON.stringify({[ST.t]: n})).sort()"); told = sp.evaluate("()=>[ST.sum.routes, ST.sum.deps, ST.sum.air]")
+        still = sp.evaluate("()=>JSON.stringify([state, M.totals, STA, TYPES, FLEET_PINNED, Object.keys(SPEC)])") == was
+        sp.click("#stGo"); settle(sp); a = sp.evaluate(look); earned = sp.evaluate("()=>Object.keys(firstsLog())"); sp.wait_for_timeout(300); sp.reload(); settle(sp); r = sp.evaluate(look); ran = sp.evaluate("()=>!!window.__xss || !!document.querySelector('img[src=x]')")
+        good = first["open"] and off and offer["home"] == "DEN" and "SJC" in offer["list"] and still and a["sta"] == "DEN" and a["roles"] == '{"DEN":"P2P"}' and sorted(x + "}" for x in a["routes"].rstrip("}").split("},")) == picks and "DEN" + drop not in a["routes"] and "DEN" + far in a["routes"] \
+            and (a["color"], a["color2"], a["fails"], a["short"], a["tab"], a["open"]) == ("#0F766E", "#C56A12", 0, 0, "map", False) and told == [len(picks), a["deps"], a["air"]] and not earned and dict(r, tab="") == dict(a, tab="") and a["brand"].startswith("Blue <img") and not ran
+        say("by hand", good, f"{len(picks)} routes, {a['deps']} flights and {a['air']} aircraft open as promised, last a reload, and leave the other airline alone until then", [first["open"], off, offer, drop, far, still, picks, told, a, earned, r, ran])
+        # coming back to it: keep what you have, or start another and undo it
+        sp.evaluate("()=>{ goTab('settings'); dismissHint(true); }"); sp.click("#btnStartOver"); home(sp, "BOS"); sp.click("[data-welclose]"); k = sp.evaluate(look)
+        sp.click("#btnStartOver"); home(sp, "BOS"); sp.click("#stGo"); settle(sp); n = sp.evaluate(look); sp.click("#btnUndo"); settle(sp); u = sp.evaluate(look); same = lambda x: all(x[i] == a[i] for i in ("brand", "routes", "sta", "color", "air"))
+        say("coming back", same(k) and not k["open"] and n["sta"] == "BOS" and n["brand"] == "My Airline" and same(u), "Keep what I have changes nothing, and Undo brings the old airline back", [k, n, u])
+        # homes of every size: what the form offers is a sound airline
+        m = sp.evaluate("""()=>{ welcomeOpen = true; drawWelcome(); const lit = cityLights().map(x => x[0]), homes = lit.filter((c, i) => i % 24 === 5).concat('DEN', 'SJC', 'ITH', 'LHR', 'GRU', 'HNL'), bad = [], types = new Set(); let n = 0;
+            for(const h of homes){ startHome(h); if(!ST.offer.length) continue; n++; types.add(ST.t); const st = ownAirline(startChoice()), x = withAirline(st, () => { for(const f of build().fleet) state.roster[f.t] = f.total; const m = build(); return [failsOf(m), m.fleet.reduce((a, f) => a + f.short, 0), m.totals.totalFleet - ST.sum.air]; }); if(x.some(v => v) || ST.picks.size > START_MOST) bad.push([h, ...x]); }
+            welcomeOpen = false; drawWelcome(); return {n, bad, types: [...types]}; }""")
+        say("homes of every size", m["n"] > 25 and not m["bad"] and len(m["types"]) > 1, f"{m['n']} homes, all checks passing and enough aircraft, on {', '.join(m['types'])}", m)
+        # an airline with nothing in it, on every tab, and then its tenth route
+        sp.evaluate("()=>{ startAirline('__empty', {name: 'Bare', home: 'BOI', t: '', routes: []}); }"); settle(sp)
+        nan = sp.evaluate("""async ()=>{ const out = []; for(const t of ALL_PANES){ goTab(t); await new Promise(r => setTimeout(r, 120)); const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while(w.nextNode()){ const x = w.currentNode; if(!/^(SCRIPT|STYLE)$/.test(x.parentElement.tagName) && /NaN|undefined|Infinity/.test(x.data)) out.push(t + ': ' + x.data.trim().slice(0, 60)); }
+            for(const x of document.querySelectorAll('[style]')) if(/NaN/.test(x.getAttribute('style'))) out.push(t + ': style'); } return [...new Set(out)]; }""")
+        say("nothing in it", not nan, "every tab of an empty airline reads as words or numbers", nan)
+        sp.close()
+        # figures that come late, and figures that never come
+        held = []; sp = page(lambda x: held.append(x)); sp.goto(page_url); sp.wait_for_function("()=>!$('#welcome').hidden && !!M"); home(sp, "SEA"); w = sp.evaluate("()=>[ST.home, ST.offer.length, $('#stCap').innerText]"); held[0].continue_(); settle(sp); z = sp.evaluate("()=>[ST.home, ST.offer.length, ST.picks.size]"); sp.close()
+        sp = page(lambda x: x.abort()); sp.goto(page_url); sp.wait_for_function("()=>typeof demandSettled !== 'undefined' && demandSettled && !!M"); home(sp, "SEA"); sp.click("#stGo"); sp.wait_for_timeout(500); v = sp.evaluate(look); sp.close()
+        say("without the figures", w[:2] == ["SEA", 0] and "Working out" in w[2] and z[0] == "SEA" and z[1] and z[2] and (v["sta"], v["routes"], v["open"]) == ("SEA", "", False), "a home picked early gets its routes when they land, and one can start without them", [w, z, v])
+        # a phone, by touch
+        sp = page(viewport={"width": 375, "height": 740}, is_mobile=True, has_touch=True); sp.goto(page_url); settle(sp); sp.touchscreen.tap(*sp.evaluate(at, "SEA")); sp.wait_for_timeout(200); t = sp.evaluate("()=>[ST.home, ST.picks.size]")
+        fit = sp.evaluate("""()=>{ const p = $('.welcome-inner').getBoundingClientRect(), inside = [...document.querySelectorAll('.welcome-inner *')].filter(x => x.getBoundingClientRect().height && !x.closest('svg,.lv-sw,.aclist')).filter(x => { const r = x.getBoundingClientRect(); return r.bottom > p.bottom + 1 || r.right > p.right + 1; }).map(x => x.id || x.className || x.tagName);
+            $('#welcome').scrollTo(0, 0); const g = $('#stGo').getBoundingClientRect(); return [document.documentElement.scrollWidth - innerWidth, inside.slice(0, 5), g.top > 0 && g.bottom <= innerHeight]; }"""); sp.tap("#stGo"); settle(sp); h = sp.evaluate(look); sp.close()
+        say("on a phone", t[0] == "SEA" and t[1] and fit == [0, [], True] and h["sta"] == "SEA" and not h["open"], "a tap picks the home, the panel holds everything, and the button stays in reach", [t, fit, h])
+    except Exception as e: out.append(("ran", False, repr(e)[:400]))
+    if errs: out.append(("page errors", False, "; ".join(errs)[:300]))
+    return out
+
+
 def check_logbook(b, page_url):
     """Every first can be earned by an edit, nothing earns one for free, and the
     book is kept, whatever is found in the browser's storage."""
@@ -1330,6 +1387,7 @@ def main():
         drawings_report = check_drawings(b, page_url) + check_flight(b, page_url) + check_cabin(p, page_url)
         route_report = check_route_card(b, page_url)
         logbook_report = check_logbook(b, page_url)
+        start_report = check_start(b, page_url)
         b.close()
     srv.shutdown()
 
@@ -1376,6 +1434,11 @@ def main():
         ok &= good
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
 
+    print("\nstarting your own airline (by mouse, by touch, and without the figures):")
+    for name, good, note in start_report:
+        ok &= good
+        print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
+
     print("\ndelays (read off the schedule, and flown again in Python):")
     for name, good, note in delays_report:
         ok &= good
@@ -1404,7 +1467,7 @@ def main():
     if errs:
         ok = False
         print("\npage errors:", errs[:5])
-    reports = [retimed_report, starter_report, help_report, shared_report, links_report, delays_report, storm_report, airport_report, network_report, drawings_report, route_report, logbook_report]
+    reports = [retimed_report, starter_report, help_report, shared_report, links_report, delays_report, storm_report, airport_report, network_report, drawings_report, route_report, logbook_report, start_report]
     on_github([(k, f"expected {want}, got {got.get(k)}") for k, want in EXPECT.items() if got.get(k) != want]
               + [(c, f"must be 0, got {checks.get(c)}") for c in CHECKS if checks.get(c) != 0]
               + [(name, note) for report in reports for name, good, note in report if not good]

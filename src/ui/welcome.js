@@ -1,17 +1,10 @@
 /* ----- choosing an airline to start from -----
-   The planner used to open on a 404-route network with no explanation. A
-   stranger saw nine tabs, 1,650 daily flights and a Checks tab, with no idea
-   what any of it was or what they were allowed to change.
+   The first thing a visitor sees is their own airline waiting to be made
+   (start.js), with small complete ones under it for anyone who would rather take
+   over something that already works, and the full example for its size.
 
-   Starting from nothing is not the answer either, at least not for this tool.
-   Nothing it is good at exists until there is scale: no rotations to read, no
-   gates contending, no banks, nothing for the suggestion engine to say. An
-   empty network teaches only that the planner does nothing.
-
-   So the opening choice is a small complete airline you can take in at a glance
-   and immediately change. The full example is there for anyone who wants to see
-   what it looks like at size, and an empty network for anyone who would rather
-   start cold. */
+   An empty network used to be one of the choices. It showed a blank table at an
+   airport nobody had picked, so the form asks for a home and offers routes. */
 
 let welcomeOpen = false;
 let welcomeFirst = false;     // opened because nothing was saved: the full example is what is loaded
@@ -33,20 +26,11 @@ function welcomeCards(){
   }));
   cards.push({
     id: "__example", name: "The full example network",
-    blurb: "The airline this planner was built around: three hubs, two focus cities, "
-         + "three point-to-point bases. It is a lot to take in at once, so the smaller "
-         + "ones are the gentler start, but this is what the tool looks like at scale.",
+    blurb: "Three hubs, two focus cities and three point-to-point bases. What the planner looks like at full size.",
     // Read from the network itself so the card cannot go stale.
     facts: (() => { const b = baseline();
       const n = (b.stations || []).length, t = (b.fleet || []).length;
       return `${fmt(b.routes.length)} routes · ${fmt(n)} bases · ${fmt(t)} type${t===1?"":"s"}`; })()
-  });
-  cards.push({
-    id: "__empty", name: "Nothing at all",
-    blurb: "One base, one aircraft type, no routes. Everything on screen will be yours, and "
-         + "most of the planner will have nothing to show until you have built enough of a "
-         + "network for it to reason about.",
-    facts: "0 routes · 1 type"
   });
   return cards;
 }
@@ -54,15 +38,15 @@ function welcomeCards(){
 function drawWelcome(){
   const host = $("#welcome"); if(!host) return;
   host.hidden = !welcomeOpen; drawDesignOffer();           // a design somebody sent waits behind this window
-  if(!welcomeOpen){ host.innerHTML = ""; return; }
+  if(!welcomeOpen){ host.innerHTML = ""; ST = null; return; }
+  ST = ST || newStart();
   host.innerHTML =
       `<div class="welcome-inner" role="dialog" aria-modal="true" aria-labelledby="welcomeH">`
-    + `<h2 id="welcomeH">${esc(SITE.name)}</h2>`
-    + `<p class="note">Build and schedule an airline network. Pick one to start from. Give it your own name and code, add and `
-    + `cut routes, move the gauges around, and the planner rebuilds the whole day every time you do. `
-    + `It then checks its own work against ten rules and tells you when it has broken one. `
-    + `Nothing here is a forecast of any real airline.</p>`
+    + `<div class="st-top"><h2 id="welcomeH" tabindex="-1">Start your own airline</h2>`
+    + (welcomeFirst ? "" : `<button class="btn sm" data-welclose="1">Keep what I have</button>`) + `</div>`
     + (designOffer ? `<p class="note"><b>Somebody sent you a paint design.</b> Pick an airline and you can put it on.</p>` : "")
+    + startHTML()
+    + `<h3 class="st-or">Or take over one that is already flying</h3>`
     + `<div class="welcome-grid">`
     + welcomeCards().map(c => {
         // Say which one is open behind this window. A first visit has the full
@@ -78,14 +62,10 @@ function drawWelcome(){
             + (c.mission.log ? `<span class="wc-best">${c.mission.log}</span>` : "") : "")
         + `</button>`; }).join("")
     + `</div>`
-    + `<div class="toolbar" style="padding-left:0">`
-    + `<button class="btn sm" data-welclose="1">${welcomeFirst
-        ? "Explore the full example" : "Keep what I have"}</button>`
-    + `<span class="dim" style="font-size:12.5px">You can start over from Settings. `
-    + `Switching replaces the whole airline: routes, bases and aircraft types. Undo `
-    + `brings the old one back.</span>`
-    + `</div></div>`;
-  const first = host.querySelector(".welcome-card"); if(first) first.focus();
+    + `<p class="note st-foot">${welcomeFirst ? "" : "Starting replaces the airline you have open. Undo brings it back. "}You can start over from Settings. Nothing here is a forecast of any real airline.</p></div>`;
+  wireStart();
+  // a phone would put its keyboard over the map, so there the heading takes the focus
+  $(matchMedia("(pointer: coarse)").matches ? "#welcomeH" : "#stName").focus({preventScroll: true});
 }
 
 function welcomeEvent(t){
@@ -96,23 +76,19 @@ function welcomeEvent(t){
   return true;
 }
 
-/* Swap in a starting airline: a starter, the full example or an empty one. The
+/* Swap in a starting airline: a starter, the full example or an empty one, which
+   `own` makes yours: the name, colours, home and routes from the start form. The
    welcome cards and the Missions panel both start here, so Undo brings the old
    airline back either way. False when the starter cannot be loaded. */
-function startAirline(id){
+function startAirline(id, own){
   const guest = isGuest();      // read first: the lines below replace the state that says so
   if(id === "__example"){
     state = baseline();
   } else if(id === "__empty"){
-    state = baseline();
-    state.routes = [];
-    state.stations = [STA[0]]; state.roles = {[STA[0]]: "P2P"};
-    state.roster = {}; state.feed = {}; state.pinned = {};
-    // One aircraft type to begin with, not the six this planner happens to ship
-    // with. Starting from nothing should mean nothing, and the airframe library
-    // makes adding more a few clicks.
-    state.fleet = state.fleet.filter(f => f.t === "A320");
-    state.brand = "My Airline"; state.code = "XX"; state.codeSetByUser = false;
+    const st = ownAirline(own || {home: STA[0]});
+    // you begin with the aircraft your first routes need, spares included
+    if(own) for(const f of withAirline(st, build).fleet) st.roster[f.t] = st.pinned[f.t] = f.total;
+    state = st;
   } else if(!loadStarter(id)){
     return false;
   }
@@ -123,8 +99,8 @@ function startAirline(id){
   // that works: it stores the state as of the last finished build.
   swapNetwork(() => {}, "starting over");
   const s = (typeof STARTERS !== "undefined" ? STARTERS : []).find(x => x.id === id);
-  toast(s ? `Started from ${s.name.toLowerCase()}. Rename it under Settings`
-          : "Network loaded");
+  toast(own ? `${state.brand} is flying. Add more routes on the Network tab`
+    : s ? `Started from ${s.name.toLowerCase()}. Rename it under Settings` : "Network loaded");
   if(typeof drawHint === "function") drawHint();
   return true;
 }

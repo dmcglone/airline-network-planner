@@ -114,8 +114,8 @@ if(typeof loadDemand === "function")
     demandSettled = true;
     if(M) delete M.__econ;
     if(typeof netCache !== "undefined") netCache = {m: null, map: new Map()};
-    draw();
-  }, () => { demandSettled = true; if(M) delete M.__econ; draw(); });
+    draw(); startFigures();
+  }, () => { demandSettled = true; if(M) delete M.__econ; draw(); startFigures(); });
 else demandSettled = true;
 $("#bAp").value = M.apStats["PHL"] ? "PHL — "+AP["PHL"][0] : "";
 // The board opened at PHL and fell back to SJC, both of which are just stations

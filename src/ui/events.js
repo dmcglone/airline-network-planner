@@ -136,7 +136,7 @@ function dismissHint(seen){
 function drawHint(){
   const h = $("#firstHint"); if(!h || hintSeen()) return;
   h.hidden = false;
-  h.innerHTML = `<div class="hintbar"><span>New here? <b>Getting started</b> has three things to `
+  h.innerHTML = `<div class="hintbar"><span>New here? <b>Getting started</b> has four things to `
     + `try, and the Glossary explains the words.</span>`
     + `<button class="btn sm" data-hint="open">Open Help</button>`
     + `<button class="btn sm" data-hint="close" aria-label="Dismiss">Dismiss</button></div>`;
@@ -689,11 +689,13 @@ function attachAirportAC(input, onPick, exclude){
       if(skip(c)) continue;
       const a = AP[c];
       if(c === q){ hits.unshift([c, a]); continue; }
-      if(hits.length < 60 && (c.startsWith(q) || a[1].toUpperCase().startsWith(q)
+      if((c.startsWith(q) || a[1].toUpperCase().startsWith(q)
                               || a[0].toUpperCase().includes(q))) hits.push([c, a]);
     }
-    box.innerHTML = hits.slice(0, 9).map(([c, a]) =>
-      `<div data-code="${c}"><span class="c">${c}</span>${esc(a[0])} `
+    // an exact code first, then the busiest: "San" is a lot of airports
+    const lit = new Map(cityLights()); hits.sort((x, y) => (y[0] === q) - (x[0] === q) || (lit.get(y[0]) || 0) - (lit.get(x[0]) || 0));
+    box.innerHTML = hits.slice(0, 9).map(([c, a], i) =>
+      `<div data-code="${c}"${i ? "" : ` class="on"`}><span class="c">${c}</span>${esc(a[0])} `
       + `<span class="dim">· ${esc(tc(a[1]))}, ${esc(a[5] === "United States" ? "US" : a[5])}</span></div>`
     ).join("");
     box.hidden = !hits.length;
@@ -702,6 +704,13 @@ function attachAirportAC(input, onPick, exclude){
     const div = ev.target.closest("[data-code]"); if(!div) return;
     box.hidden = true;
     onPick(div.dataset.code, input);
+  });
+  // the arrows move through the list and Enter takes the one marked
+  input.addEventListener("keydown", ev => {
+    if(box.hidden || !/^(Enter|Escape|ArrowDown|ArrowUp)$/.test(ev.key)) return; ev.preventDefault();
+    const all = [...box.children], i = all.findIndex(x => x.classList.contains("on"));
+    if(ev.key === "Escape" || ev.key === "Enter"){ box.hidden = true; if(ev.key === "Enter" && all[i]) onPick(all[i].dataset.code, input); return; }
+    const to = all[(i + (ev.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]; if(i >= 0) all[i].classList.remove("on"); to.classList.add("on"); to.scrollIntoView({block: "nearest"});
   });
   input.addEventListener("blur", () => setTimeout(() => { box.hidden = true; }, 150));
   return box;
