@@ -162,9 +162,8 @@ document.addEventListener("click", e=>{
     dismissHint(true); if(b.dataset.hint === "open") goTab("model"); return;
   }
   if(b && b.dataset && b.dataset.review){
-    const v=b.dataset.review;
-    if(v.includes("|")){ const [o,d]=v.split("|"); reviewMarket(o,d); } else reviewGrow(+v);
-    return; }
+    reviewGrow(+b.dataset.review); return; }
+  if(b && routeEvent(b)) return;
   if(b && b.dataset && b.dataset.cut){ const [o,d]=b.dataset.cut.split("|"); cutMarket(o,d); return; }
   if(b && b.dataset && b.dataset.keepdays){ const w=$("#nW"); if(w){ w.value=b.dataset.keepdays; addInfo(); } return; }
   if(b && b.dataset && b.dataset.fit){ const g=$("#nT"); if(g){ g.value=b.dataset.fit; addInfo(); } return; }

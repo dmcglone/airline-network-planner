@@ -263,6 +263,25 @@ const MODEL_SECTIONS = [
          ground, the land is drawn out under its runways.`]
   },
   {
+    id: "route", page: true, h: "What a route's card tells you",
+    p: [`Click a route on the Network, Economics or Map tab and everything about it is
+         on one card. Full is the share of all its seats that are taken. On time is
+         the share of days its flights arrive within 15 minutes, from the Delays tab's
+         simulation. After its costs is its contribution, the same figure as on the
+         Economics tab.`,
+        `Connecting passengers are on their way somewhere else, so a route can look
+         poor by itself and still fill others. The pairs named under the bar are where
+         most of them start and finish.`,
+        `The card tries one flight a day more or fewer, one aircraft or all of a type
+         swapped for the next size, and not flying the route. For each it rebuilds the
+         whole schedule and counts passengers again over the whole network. The one it
+         offers earns the most of those that break no check and leave you no shorter
+         of aircraft. It is the best of what was tried, and one change at a time.`,
+        `Its figure is the one the box at the bottom right reports after you make the
+         change. The rebuild also moves some other flights by a few minutes. What that
+         does to the day's total is left out of both, because it is chance.`]
+  },
+  {
     id: "airport", page: true, h: "How the airport map works",
     p: [`Runways, taxiways, terminals, jet bridges and gate numbers come from
          OpenStreetMap, as its volunteers have drawn them. Some are out of date or

@@ -603,6 +603,61 @@ def check_flight(b, page_url):
     sp.close(); return out
 
 
+def check_route_card(b, page_url):
+    """The card for one route: its figures are the other tabs' figures, trying changes
+    changes nothing, and what it offers is what the readout reports once it is made."""
+    out = []; sp = b.new_page(viewport={"width":1400,"height":1000}); sp.set_default_timeout(15000); errs = []; sp.on("pageerror", lambda e: errs.append(str(e)))
+    ready = "()=>typeof demandSettled !== 'undefined' && demandSettled && $('#kpis').getAttribute('aria-busy') !== 'true' && !!econReady()"
+    tried = "()=>!!document.querySelector('.rc-all')"
+    def say(name, good, fine, bad): out.append((name, bool(good), fine if good else (bad if isinstance(bad, str) else json.dumps(bad))[:300]))
+    try:
+        sp.goto(page_url); sp.wait_for_function(ready); sp.evaluate("()=>{ startAirline('__example'); dismissHint(true); goTab('network'); }"); sp.wait_for_timeout(200); sp.wait_for_function(ready)
+        # from the table, by a real click
+        sp.locator("#tRoutes [data-route='SJC|LAS'], #tRoutes [data-route='LAS|SJC']").first.click(); sp.wait_for_selector("#routeCard .rc-bar")
+        r = sp.evaluate("""() => { const t = $('#routeCard').innerText, k = 'LAS|SJC', E = econOf(M), row = routeMoney().get(k), R = relOf(M), F = M.flights.filter(f => pairKey(f.o, f.d) === k);
+            const pax = F.reduce((a, f) => a + E.rev.boarded.get(f.id), 0), seats = F.reduce((a, f) => a + SPEC[f.t].seats, 0), ok = F.reduce((a, f) => a + R.ok[R.run.F.findIndex(x => x.id === f.id)], 0)/F.length;
+            const f = routeFacts('SJC', 'LAS'), bars = [...document.querySelectorAll('#routeCard .rc-f')];
+            return {full: t.includes(Math.round(pax/seats*100) + '%'), split: Math.abs(f.local + f.conn - pax) < 1, onTime: t.includes(Math.round(ok*100) + '%'), money: t.includes(moneyK(row.contrib)),
+              flights: bars.length === F.length && F.every(x => bars.some(b => +b.dataset.rcfly === x.fn)), planes: document.querySelectorAll('#routeCard .rc-air .sideview').length === Object.keys(f.m.mix).length,
+              map: (c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for(let i = 0; i < d.length; i += 404) s.add(d[i] + ',' + d[i+1] + ',' + d[i+2]); return s.size > 20; })($('.rc-map')), focus: document.activeElement === $('#routeCard h3')}; }""")
+        say("route card", all(r.values()), "its load, punctuality and result are the other tabs' figures", r)
+        # trying changes writes nothing, and the offer comes true: a route between two bases, one from a base, and one dropped
+        was = sp.evaluate("()=>{ window.__m = M; return JSON.stringify(state.routes); }"); promise = []
+        for o, d in (("SJC", "LAS"), ("SJC", "IAH"), ("PIT", "BOS")):
+            sp.evaluate("([o, d])=>openRoute(o, d)", [o, d]); sp.wait_for_function(tried)
+            quiet = sp.evaluate("w=>M === window.__m && JSON.stringify(state.routes) === w", was)
+            # the best, and one that is not: any of them must come true
+            for nth in (0, 1):
+                x = sp.evaluate("""nth => { const {o, d} = RC, T = rcTries(o, d), best = bestTry(T), x = nth || !best ? T.find(x => x !== best && x.by && Math.abs(x.r.net) > 500) : best; if(!x) return null;
+                    const said = {i: T.indexOf(x), say: x.say, net: netSgn(x.r.net, netK), air: x.r.aircraft.map(a => [a.t, a.d]), fails: x.r.fails[1], button: !!$('[data-rcdo]')};
+                    $('#readout').hidden = true; if(x === best) $('[data-rcdo]').click(); else { changeRoute(state.routes, o, d, x.by); rebuild('try'); } return said; }""", nth)
+                if not x: continue
+                sp.wait_for_function("()=>!$('#readout').hidden"); sp.wait_for_function(ready)
+                got = sp.evaluate("()=>({net: $('#readout .ro-v').textContent, air: Object.fromEntries(M.fleet.map(f => [f.t, f.total])), fails: failsOf(M), was: Object.fromEntries(window.__m.fleet.map(f => [f.t, f.total])), gone: !RC})")
+                promise.append((f"{o}-{d} {x['say']}", got["net"].startswith(x["net"] + "/day") and all(got["air"][t] - got["was"][t] == n for t, n in x["air"]) and got["fails"] == x["fails"] and got["gone"] == (x["say"] == "Stop flying it") and quiet, x["net"], got["net"]))
+                sp.evaluate("()=>doUndo()"); sp.wait_for_timeout(200); sp.wait_for_function(ready); sp.evaluate("()=>{ window.__m = M; }")
+                sp.evaluate("([o, d])=>openRoute(o, d)", [o, d]); sp.wait_for_function(tried)
+        back = sp.evaluate("w=>JSON.stringify(state.routes) === w", was)
+        say("route card's change", len(promise) >= 5 and all(p[1] for p in promise) and back, f"{len(promise)} changes each did what the card said, and Undo took them back", {"undone": back, "wrong": [p for p in promise if not p[1]], "n": len(promise)})
+        # it closes, moves into the map's panel, opens a flight, and survives a route that goes
+        sp.keyboard.press("Escape"); shut = sp.evaluate("()=>$('#routeCard').hidden && !RC")
+        sp.evaluate("()=>openRoute('SJC', 'BOS')"); sp.evaluate("()=>goTab('map')"); on = sp.evaluate("()=>$('#routeCard').hidden && $('#mapside .rc h3').textContent + '/' + document.querySelectorAll('.rc').length")
+        fn = sp.evaluate("()=>+$('#mapside .rc-f').dataset.rcfly"); sp.click("#mapside .rc-f"); fl = sp.evaluate("()=>[LIVE.sel, !!$('#mapside .fl')]"); sp.click("#mapside .fl [data-route]"); again = sp.locator("#mapside .rc").count()
+        sp.evaluate("()=>{ goTab('network'); openRoute('SJC', 'BOS'); startAirline('__empty') }"); sp.wait_for_timeout(300); gone = sp.evaluate("()=>$('#routeCard').hidden")
+        say("route card moves", shut and on == "SJC–BOS/1" and fl == [fn, True] and again == 1 and gone, "Escape shuts it, the map's panel takes it over, and it goes with its route", [shut, on, fl, fn, again, gone])
+        # on a phone it fits; an airline with a hub and three types; over the 180th degree
+        sp.set_viewport_size({"width": 375, "height": 740}); sp.evaluate("()=>{ startAirline('hub'); goTab('network'); }"); sp.wait_for_timeout(200); sp.wait_for_function(ready)
+        wide = sp.evaluate("""async () => { const m = M.markets[0]; openRoute(m.a, m.b); await new Promise(r => setTimeout(r, 200)); const c = $('#routeCard'), w = [c.scrollWidth - c.clientWidth, document.documentElement.scrollWidth - innerWidth, c.clientWidth > 360];
+            state.fleet.forEach(f => f.rng = 9000); state.routes.push({o: STA[0], d: 'SYA', mix: {[state.fleet[0].t]: 1}}); rebuild('far'); return w; }"""); sp.wait_for_timeout(300); sp.wait_for_function(ready)
+        sp.evaluate("()=>openRoute(STA[0], 'SYA')"); sp.wait_for_function(tried); far = sp.evaluate("()=>$('#routeCard').innerText.includes('SYA')")
+        sp.reload(); sp.wait_for_function(ready); sp.evaluate("()=>{ goTab('network'); openRoute(STA[0], 'SYA'); }"); sp.wait_for_function(tried)
+        say("route card on a phone", wide[0] <= 0 and wide[1] <= 0 and wide[2] and far, "fits, and still works after a reload", [wide, far])
+    except Exception as e:
+        out.append(("route card", False, "threw: " + str(e).splitlines()[0][:200]))
+    if errs: out.append(("page errors", False, str(errs[:2])))
+    sp.close(); return out
+
+
 # A visitor's own airline, unlike anything a link brings: a name and 12 routes.
 OWN = """() => { startAirline('__example'); state.brand = 'Own Air'; delete state.origin;
     state.routes = state.routes.slice(0, 12); swapNetwork(() => {}, 'mine'); return JSON.stringify(state.routes); }"""
@@ -1193,6 +1248,7 @@ def main():
         airport_report = check_airport(b, page_url) + check_layout_file()
         network_report = check_network_map(b, page_url)
         drawings_report = check_drawings(b, page_url) + check_flight(b, page_url) + check_cabin(p, page_url)
+        route_report = check_route_card(b, page_url)
         b.close()
     srv.shutdown()
 
@@ -1229,6 +1285,11 @@ def main():
         ok &= good
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
 
+    print("\none route's card (what it offers is what you get):")
+    for name, good, note in route_report:
+        ok &= good
+        print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
+
     print("\ndelays (read off the schedule, and flown again in Python):")
     for name, good, note in delays_report:
         ok &= good
@@ -1257,7 +1318,7 @@ def main():
     if errs:
         ok = False
         print("\npage errors:", errs[:5])
-    reports = [retimed_report, starter_report, help_report, shared_report, links_report, delays_report, storm_report, airport_report, network_report, drawings_report]
+    reports = [retimed_report, starter_report, help_report, shared_report, links_report, delays_report, storm_report, airport_report, network_report, drawings_report, route_report]
     on_github([(k, f"expected {want}, got {got.get(k)}") for k, want in EXPECT.items() if got.get(k) != want]
               + [(c, f"must be 0, got {checks.get(c)}") for c in CHECKS if checks.get(c) != 0]
               + [(name, note) for report in reports for name, good, note in report if not good]

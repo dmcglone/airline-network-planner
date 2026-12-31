@@ -162,7 +162,7 @@ function drawEcon(){
   const negM = neg.filter(r=>!r.estimated);
   const N = 20;
   const routeRows = (rs, act) => rs.map(r=>
-    `<tr data-pair="${esc(r.k)}"><td class="mono">${r.o}–${r.d}</td>`
+    `<tr data-pair="${esc(r.k)}"><td class="mono"><button class="linkbtn" data-route="${esc(r.k)}">${r.o}–${r.d}</button></td>`
     + `<td class="num mono">${fmt(r.deps)}</td>`
     + `<td class="num mono">${fmt(Math.round(r.nm))}</td>`
     + `<td class="num mono">${(r.lf*100).toFixed(0)}%</td>`

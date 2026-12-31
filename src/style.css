@@ -478,6 +478,31 @@ td.code .fin{ margin-right:5px }
 .beat.won .beat-s b{ color:var(--ok) }
 .ms-card .beat{ margin:4px 0 2px; background:var(--surface) }
 
+/* one route: docked at the right of the page, or in the panel beside the map */
+.routecard{ position:fixed; inset:0 0 0 auto; z-index:45; width:min(400px,100vw); overflow:auto; overscroll-behavior:contain; padding:16px 18px 24px; background:var(--surface); border-left:1px solid var(--line); box-shadow:var(--shadow) }
+.routecard[hidden]{ display:none }
+@media (min-width:1180px){ body.rc-open{ padding-right:400px } body.rc-open .routecard{ box-shadow:none } body.rc-open .readout{ right:416px } }
+@media (max-width:1179px){ body.rc-open .readout{ z-index:46 } }
+@media (min-width:1001px){ body:has(#pane-map:not([hidden]) .rc) .readout{ right:calc(max(0px, 50vw - 750px) + 336px) } }      /* clear of the panel beside the map */
+.rc h3{ font-size:26px; margin:0; outline:0 } .rc h3 .code{ font-family:var(--disp); font-weight:700; font-size:inherit; letter-spacing:.01em } .rc-top{ display:flex; align-items:center; gap:10px } .rc-top .btn{ margin-left:auto }
+.rc-sub{ margin:1px 0 10px; font-size:13px; color:var(--ink-2) } .rc .note{ margin:6px 0 0; font-size:12.5px; line-height:1.5 }
+.rc h4{ margin:18px 0 6px; padding-top:12px; border-top:1px solid var(--line-2); font:600 15px var(--disp); letter-spacing:.01em }
+.rc h4 .explain{ margin-left:6px; font:400 12px var(--sans); color:var(--ink-3) }
+.rc-map{ display:block; width:100%; height:180px; border-radius:8px 8px 0 0 }
+.rc-air{ display:flex; flex-wrap:wrap; justify-content:center; align-items:flex-end; gap:10px 5%; padding:12px 8px 8px; background:linear-gradient(color-mix(in srgb, var(--steel) 24%, var(--surface)), transparent) } .rc-map + .rc-air{ border-radius:0 } .rc-air{ border-radius:8px }
+.rc-air figure{ margin:0; text-align:center } .rc-air .sideview{ width:100% } .rc-air figcaption{ margin-top:3px; font-size:12px; color:var(--ink-2) }
+.rc-figs{ display:grid; grid-template-columns:1fr 1fr 1.35fr; gap:12px; margin-top:12px } .rc-figs b{ display:block; font:600 25px/1.15 var(--disp); font-variant-numeric:tabular-nums } .rc-figs b.bad{ color:var(--bad) } .rc-k,.rc-figs small{ display:block; font-size:11.5px; color:var(--ink-3) }
+.rc-try{ min-height:92px } .rc-best{ display:grid; grid-template-columns:1fr auto; gap:4px 10px; align-items:center; padding:11px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2) } .rc-best b{ font-size:14px } .rc-best p{ grid-column:1/-1; margin:0; font-size:12.5px; color:var(--ink-2) } .rc-best .btn{ justify-self:start; margin-top:4px }
+.rc-all{ margin-top:8px; font-size:12.5px } .rc-all summary{ cursor:pointer; color:var(--ink-2) } .rc-all ul{ list-style:none; margin:6px 0 0; padding:0 } .rc-all li{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:5px 0; border-bottom:1px solid var(--line-2) } .rc-all small{ display:block; font-size:11.5px; color:var(--ink-3) }
+.rc-way + .rc-way{ margin-top:10px } .rc-wl{ display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 12px; font-size:12px } .rc-wl .mono{ color:var(--ink-2); font-size:11.5px }
+.rc-trk{ position:relative; height:42px; margin-top:4px; border-bottom:1px solid var(--line); background:linear-gradient(90deg, transparent calc(25% - 1px), var(--line-2) 0 25%, transparent 0 calc(50% - 1px), var(--line-2) 0 50%, transparent 0 calc(75% - 1px), var(--line-2) 0 75%, transparent 0) }
+.rc-f{ position:absolute; bottom:0; width:11px; height:36px; margin-left:-5px; padding:0; display:flex; align-items:flex-end; border:0; border-radius:3px 3px 0 0; overflow:hidden; cursor:pointer; background:color-mix(in srgb, var(--livery) 24%, var(--surface-2)) } .rc-f i{ display:block; width:100%; background:var(--livery) } .rc-f:hover,.rc-f:focus-visible{ outline:2px solid var(--ink); outline-offset:1px }
+.rc-ax{ display:flex; justify-content:space-between; margin-top:3px; font:10.5px var(--mono); color:var(--ink-3) }
+.rc-bar{ display:flex; gap:2px; height:16px; border-radius:4px; overflow:hidden; background:var(--line-2) } .rc-bar i,.rc-leg i{ background:var(--accent) } .rc-bar i.cx,.rc-leg i.cx{ background:var(--steel) } .rc-leg i.no{ background:var(--line) }
+.rc-leg{ display:flex; flex-wrap:wrap; gap:4px 16px; margin-top:7px; font-size:12.5px; color:var(--ink-2) } .rc-leg i{ display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:2px } .rc-leg b{ color:var(--ink) }
+.rc-sea{ display:flex; gap:4px; align-items:flex-end; margin-top:10px } .rc-sea span{ flex:1; text-align:center; font:10.5px var(--mono); color:var(--ink-3) } .rc-sea i{ display:block; margin-bottom:3px; border-radius:2px 2px 0 0; background:color-mix(in srgb, var(--steel) 45%, var(--surface)) } .rc-sea .hi{ color:var(--ink) } .rc-sea .hi i{ background:var(--steel) }
+.rc-go{ display:flex; flex-wrap:wrap; gap:8px; margin-top:18px } .mapside button.mkt{ width:100%; border:0; border-bottom:1px solid var(--line-2); background:none; color:inherit; font:inherit; font-size:12.5px; text-align:left; cursor:pointer } .mapside button.mkt:hover{ background:var(--surface-2) }
+
 /* what an edit did: answers the edit, so it slides in once and then sits still */
 .readout{ position:fixed; right:16px; bottom:16px; z-index:40; width:min(430px, calc(100vw - 32px));
   background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow);

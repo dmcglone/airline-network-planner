@@ -138,6 +138,7 @@ function draw(){
   else if(tab==="model") drawModel();
   else drawChecks();
   drawDesignOffer();
+  drawRouteCard();
   if(typeof linkGlossary === "function") linkGlossary();
 }
 let pending=null;

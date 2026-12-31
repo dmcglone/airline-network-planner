@@ -68,6 +68,22 @@ function retimedCount(prev, next, keys){
   return n;
 }
 
+/* What changing the markets in `keys` does to the airline, from the schedule `prev`
+   to the rebuilt one `next`. The route card asks before a change and the readout
+   after it, so the two give the same answer. */
+function editEffect(prev, next, keys, types, airports){
+  const E = econOf(prev), direct = flights => flights.reduce((s, {f, cost}) => s + (keys.has(pairKey(f.o, f.d)) ? cost.direct : 0), 0);
+  const I = isolatedRevenueFor(prev, next, keys), after = next.__econ && !next.__econ.err ? next.__econ.cost : econModel(next);
+  const fleetOf = (m, t) => m.fleet.find(f => f.t === t) || {total: 0, short: 0};
+  const gatesAt = m => m.stations.filter(s => airports.includes(s.code)).reduce((a, s) => a + s.gates, 0);
+  return {
+    net: (I.rev - E.rev.stats.rev) - (direct(after.flights) - direct(E.cost.flights)),
+    pax: I.pax - E.rev.stats.pax, conn: I.conn - E.rev.stats.conn,
+    aircraft: [...types].map(t => { const a = fleetOf(next, t), b = fleetOf(prev, t); return {t, d: a.total - b.total, short: a.short, more: a.short - b.short}; }),
+    gates: gatesAt(next) - gatesAt(prev), fails: [failsOf(prev), failsOf(next)]
+  };
+}
+
 /* Run from the economics callback, once the rebuilt network has its money. */
 function readoutAfterEcon(){
   const ed = EDIT;
@@ -78,23 +94,10 @@ function readoutAfterEcon(){
   const prevE = econOf(ed.prev), E = econReady();
   if(!prevE || prevE.err || !E){ hideReadout(); return; }
   const keys = new Set(diff.map(x => x.k));
-  const direct = Ex => Ex.cost.flights.reduce((s, {f, cost}) => s + (keys.has(pairKey(f.o, f.d)) ? cost.direct : 0), 0);
-  const I = isolatedRevenueFor(ed.prev, M, keys);
-  const net = (I.rev - prevE.rev.stats.rev) - (direct(E) - direct(prevE));
   const est = diff.some(x => marketOf(x.o, x.d).src === "estimated");
   const types = new Set(); diff.forEach(x => x.types.forEach(t => types.add(t)));
-  const fleetOf = (m, t) => m.fleet.find(f => f.t === t) || {total: 0, short: 0};
-  const airports = new Set(); diff.forEach(x => { airports.add(x.o); airports.add(x.d); });
-  const gatesAt = m => m.stations.filter(s => airports.has(s.code)).reduce((a, s) => a + s.gates, 0);
-  const R = {
-    diff, net, est,
-    conn: I.conn - prevE.rev.stats.conn,
-    aircraft: [...types].map(t => ({t, d: fleetOf(M, t).total - fleetOf(ed.prev, t).total,
-                                     short: fleetOf(M, t).short})),
-    gates: gatesAt(M) - gatesAt(ed.prev), airports: [...airports],
-    fails: [failsOf(ed.prev), failsOf(M)],
-    retimed: retimedCount(ed.prev, M, keys)
-  };
+  const airports = [...new Set(diff.flatMap(x => [x.o, x.d]))];
+  const R = Object.assign({diff, est, airports, retimed: retimedCount(ed.prev, M, keys)}, editEffect(ed.prev, M, keys, types, airports));
   const mi = typeof activeMission === "function" ? activeMission() : null;
   if(mi){
     const b = missionScore(ed.prev, prevE, mi), a = missionScore(M, E, mi);
@@ -120,7 +123,7 @@ function paintReadout(R){
       R.net < -0.5 ? "bad" : R.net > 0.5 ? "ok" : ""),
     cell("Connections", netSgn(R.conn, v => fmt(Math.round(v))), "")
   ];
-  for(const a of R.aircraft.slice(0, 2))
+  for(const a of R.aircraft.slice().sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 2))      // the ones that changed first
     cells.push(cell(`${esc(a.t)} needed`, netSgn(a.d, fmt), a.short ? "bad" : "",
       a.short ? `${fmt(a.short)} more than you own` : ""));
   cells.push(cell(`Gates at ${esc(R.airports.slice(0, 3).join(", "))}`, netSgn(R.gates, fmt), ""));

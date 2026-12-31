@@ -46,7 +46,7 @@ function drawRoutes(){
     const over=TYPES.some(x=>(+r.mix[x]||0)>0 && nm>SPEC[x].rng);
     const tr=el("tr");
     tr.innerHTML = `<td><span class="code">${r.o}</span> <span class="chip ${ROLE[r.o]==="Hub"?"hub":ROLE[r.o]==="Focus"?"focus":""}">${ROLE_SHORT[ROLE[r.o]]}</span></td>`
-      + `<td><span class="code apn" title="${esc((AP[r.d]?AP[r.d][0]:r.d)+" · "+cityOf(r.d))}">${r.d}</span>${STA.includes(r.d)?' <span class="chip">trunk</span>':""}</td>`
+      + `<td><button class="linkbtn code" data-route="${esc(r.o)}|${esc(r.d)}" title="${esc((AP[r.d]?AP[r.d][0]:r.d)+" · "+cityOf(r.d))}. Everything about this route">${r.d}</button>${STA.includes(r.d)?' <span class="chip">trunk</span>':""}</td>`
       + `<td class="num">${fmt(nm)} nm${over?' <span class="chip bad">range</span>':""}</td>`
       // Without a label a screen reader reads this whole grid as "edit, blank".
       // The column header and the row give sighted users the context; these give

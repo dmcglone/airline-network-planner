@@ -524,6 +524,15 @@ measured.
   for the flight: the aircraft in your paint, how far along it is, who is on
   board, fares, and what is left after its direct costs, all from the Economics
   tab's models. It reads the schedule and the clock, and changes neither.
+- **Route card** (`src/ui/routecard.js`, December 2026). Click a route on the
+  Network, Economics or Map tab for all of it: the path over the ground, the
+  aircraft in their paint, how full and how punctual, each departure and its load,
+  who is on board, demand by month. It then tries up to two dozen changes, each a
+  full rebuild, and offers the best that breaks no check and leaves no aircraft
+  short. `editEffect()` measures both the offer and the readout after the edit, so
+  the two agree to the dollar. Left out: changes to two routes at once, days of
+  the week and red-eyes in the tries, and history week by week, since the planner
+  has one design day.
 - **Watch the day** (`src/ui/missions.js`, October 2026). A network holding
   every star offers it on the mission card and on the readout that says
   Mission complete. It plays one day on the map from 03:00 at the base at
@@ -575,7 +584,7 @@ medium adds a setting or a check, large changes the engine or needs new data.
 |---|---|---|---|
 | 1 | Delays on the departures boards (airline.game) | **Built**, item 1: where the delay started, and what removing it costs | done |
 | 2 | Nothing seen in either | **Built**, item 1: a storm at one airport, on the Delays tab, the map and the Board | done |
-| 3 | An eight-week scorecard per route (airline.game) | **Route card.** One place for a route's load, fares, result, connections, punctuality and the one tested change that helps it most. The figures exist; they sit in four tabs | small |
+| 3 | An eight-week scorecard per route (airline.game) | **Built**, item 13: one card for a route, with the change that helps it most already tested | done |
 | 4 | Community livery templates, paid extras (airline-simulator) | **Built**, item 13: a livery per aircraft type, and a link that carries only the design. Free, no server | done |
 | 5 | Achievements (airline-simulator) | **Logbook of planning firsts** (item 13), kept in the browser | small |
 | 6 | Real gates and slots (airline.game) | **Gate caps** (item 6), with Fix proposing a retiming that has been tested. The real gates are drawn now (item 15), so a cap could start from how many an airport has | medium |

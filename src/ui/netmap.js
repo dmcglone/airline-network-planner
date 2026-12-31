@@ -48,9 +48,9 @@ function netPath(s, lv, b){
 }
 /* Every outline, with the box it fits in. The ground's colours are one small
    picture: they are soft, so it can be stretched. */
-function netShapes(){
+function netShapes(light){                       // light: a small picture does not need the fine coast fetched
+  if(!light) wantCoast();
   if(netGeo) return netGeo;
-  wantCoast();
   const shape = shut => s => { const P = unpackLine(s).map(m => merc(m[0], m[1])), x = P.map(m => m[0]), y = P.map(m => m[1]), b = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)], big = Math.max(b[2] - b[0], b[3] - b[1]); return {b, shut, pts: [P], at: [], top: NET_GAP.findLastIndex(d => big >= 3*d)}; };
   const c = el("canvas"), k = 3, x0 = -180, y0 = -170, g = c.getContext("2d"); c.width = 360*k; c.height = 260*k; g.fillStyle = NET_LAND; g.fillRect(0, 0, c.width, c.height);
   for(const o of [-360, 0, 360]) for(const [lon, lat, rx, ry, col, a] of NET_TINT){            // each a turn of the world either way too, so 180 degrees shows no seam
@@ -72,10 +72,10 @@ function netSize(c, F, dpr){ const w = Math.round(F.w*dpr), h = Math.round(F.h*d
 /* The land is painted a sixth larger each way than the map, so a drag or a zoom
    can slide and stretch it. When it runs out on the way it is painted again in a
    hurry, with fewer points and no finer than the screen's plain pixels, and
-   properly once you stop. */
+   properly once you stop. `into` is a canvas of its own for a picture elsewhere. */
 function landFrame(F){ const a = Math.round(F.w/6), b = Math.round(F.h/6); return {w: F.w + 2*a, h: F.h + 2*b, k: F.k, x: F.x - a/F.k, y: F.y - b/F.k}; }
-function paintLand(F, dpr, quick){
-  const c = NET.land || (NET.land = el("canvas")), g = netSize(c, F, dpr), G = netShapes(), px = 1/F.k, m = 12*px, round = [-360, 0, 360];      // the world goes on past 180 degrees
+function paintLand(F, dpr, quick, into){
+  const c = into || NET.land || (NET.land = el("canvas")), g = netSize(c, F, dpr), G = netShapes(!!into), px = 1/F.k, m = 12*px, round = [-360, 0, 360];      // the world goes on past 180 degrees
   const seen = (L, slack) => { const p = new Path2D(), q = new Path2D(), least = Math.max(1.2, .8*slack)*px, lv = NET_GAP.findLastIndex(d => d*F.k < slack), M = 30*px;      // slack: how many pixels a line may stray
     for(const o of round) for(const s of L){ if(s.b[0] + o > F.x + F.w*px + m || s.b[2] + o < F.x - m || s.b[1] > F.y + F.h*px + m || s.b[3] < F.y - m || (s.b[2] - s.b[0] < least && s.b[3] - s.b[1] < least)) continue;
       const u = netPath(s, lv, [F.x - o - M, F.y - M, F.x - o + F.w*px + M, F.y + F.h*px + M]), at = new DOMMatrix([1, 0, 0, 1, o, 0]); p.addPath(u.p, at); q.addPath(u.q, at); }
@@ -93,7 +93,7 @@ function paintLand(F, dpr, quick){
   for(const [w, a] of [[6, .08], [12, .06], [20, .05]]){ g.strokeStyle = `rgba(150,196,206,${a})`; g.lineWidth = w*px; g.stroke(wide.q); }      // shallow water along the coast
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = NET_SEA; g.fillRect(0, 0, c.width, c.height); frame(); g.globalCompositeOperation = "source-over";
   g.strokeStyle = "rgba(240,246,240,.42)"; g.lineWidth = .9*px; g.stroke(land.q);
-  NET.on = Object.assign({dpr, quick}, F);
+  if(!into) NET.on = Object.assign({dpr, quick}, F);
 }
 /* The painted land, put where the view is now. */
 function layLand(g, F, dpr){
@@ -143,6 +143,12 @@ function paintCities(g, F, now){
 const NET_TAIL = "M.058 .17L.052 .32L.17 .41L.17 .45L.028 .44L.012 .5L-.012 .5L-.028 .44L-.17 .45L-.17 .41L-.052 .32L-.058 .17Z";
 const NET_BODY = "M0 -.5C.035 -.5 .062 -.46 .062 -.4L.062 .1L.052 .32L.012 .5L-.012 .5L-.052 .32L-.062 .1L-.062 -.4C-.062 -.46 -.035 -.5 0 -.5Z";
 const NET_LATE = "#E8321C";
+/* Throw the kept ones away when they would come out differently: a new size of
+   aircraft, or paint. A livery that changes is a new object. */
+function freshArt(dpr){
+  const sig = [dpr, ...state.fleet.map(f => sideDims(f).L)].join();
+  if(NET.artOf !== state.livery || NET.artAt !== sig || NET.art.size > 160){ NET.artOf = state.livery; NET.artAt = sig; NET.art.clear(); }
+}
 function planeArt(t, px, look, dpr){
   const key = t + px + look; let a = NET.art.get(key); if(a) return a;
   const d = dimsOf(t), C = topPaint(d, t), tail = px*1.1, s = Math.ceil((px*1.3 + tail)*dpr), c = el("canvas"); c.width = Math.ceil(px*1.3*dpr); c.height = s;
@@ -204,7 +210,7 @@ function paintFlights(g, F, now, D, dpr){
     g.lineCap = "round"; g.strokeStyle = "rgba(18,30,40,.5)"; g.lineWidth = 4.5; line(0, 1, []); g.strokeStyle = "#FFD24A"; g.lineWidth = 2.2; if(fr < 1) line(fr, 1, [2, 6]); if(fr > 0) line(0, fr, []);
   }
   if(D) list.sort((a, b) => a.late - b.late);                   // the latest on top
-  const sig = [dpr, ...Object.values(len)].join(); if(NET.artOf !== state.livery || NET.artAt !== sig || NET.art.size > 160){ NET.artOf = state.livery; NET.artAt = sig; NET.art.clear(); }      // repainted: a livery that changes is a new object
+  freshArt(dpr);
   const all = []; for(const a of list){ const [x, y] = at(a.p); if(x < -40 || y < -40 || x > F.w + 40 || y > F.h + 40) continue; const [u, v] = at(a.q), px = Math.round(top*(len[a.f.t] || most)/most*(a === up ? 1.35 : 1)*2)/2; all.push([a, x, y, Math.atan2(v - y, u - x) + Math.PI/2, px]); }
   g.fillStyle = "rgba(12,20,28,.2)"; const shade = NET.shade || (NET.shade = new Path2D(PLANE_TOP));
   for(const [, x, y, h, px] of all){ g.save(); g.translate(x + px*.16, y + px*.24); g.rotate(h); g.scale(px, px); g.fill(shade); g.restore(); }

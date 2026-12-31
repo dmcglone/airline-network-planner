@@ -132,30 +132,14 @@ function drawMap(){
   drawMapSide();
   paintMapBits();
 }
-/* A tapped route: the market, both directions, with the day's departures. */
+/* A tapped route: the route card, in the panel (routecard.js). */
 function drawMarketSide(){
-  const box=$("#mapside"), [a,b]=mapMkt.split("|");
-  const m=M.markets.find(x=>x.a===a&&x.b===b);
-  if(!m){ mapMkt=null; drawMapSide(); return; }
-  const dd=demandOf(a,b);
-  const pax=dd.v>0 ? fmt(Math.round(dd.v))+(!dd.real?` <span class="dim">estimate</span>`
-    : dd.src==="intl"?` <span class="dim">OAG/MIDT sheet</span>`:"") : "—";
-  const mix=Object.entries(m.mix).sort((x,y)=>y[1]-x[1]).map(([k,v])=>v+"× "+k).join(", ");
-  const deps=(o,d)=>M.flights.filter(f=>f.o===o&&f.d===d).map(f=>mod(loc(o,f.depU),1440))
-    .sort((x,y)=>x-y).map(hhmm).join(" · ") || "—";
-  box.innerHTML=`<h3><span class="code">${a}–${b}</span></h3>`
-    +`<p class="note" style="margin:0 0 4px">${esc(cityName(a))} – ${esc(cityName(b))}</p>`
-    +`<div class="mkt"><span>Flights a day each way</span><span class="m">${m.freq}</span></div>`
-    +`<div class="mkt"><span>Gauges</span><span class="m">${esc(mix)}</span></div>`
-    +`<div class="mkt"><span>Distance</span><span class="m">${fmt(m.nm)} nm</span></div>`
-    +`<div class="mkt"><span>Passengers a day</span><span class="m">${pax}</span></div>`
-    +`<p class="note" style="margin:11px 0 2px"><b>${a} → ${b}</b> departs, local time</p>`
-    +`<p class="mono" style="margin:0;font-size:12.5px">${deps(a,b)}</p>`
-    +`<p class="note" style="margin:8px 0 2px"><b>${b} → ${a}</b> departs, local time</p>`
-    +`<p class="mono" style="margin:0;font-size:12.5px">${deps(b,a)}</p>`
-    +`<button class="btn sm" id="clrSel" style="margin-top:11px">Clear</button>`;
-  $("#clrSel").onclick=()=>{ mapMkt=null; drawMap(); };
+  const [a, b] = mapMkt.split("|");
+  if(!routeMarket(a, b)){ mapMkt = null; drawMapSide(); return; }
+  const [o, d] = routeEnds(a, b); putRouteCard($("#mapside"), o, d, false);
+  if(!econReady()) scheduleEcon();
 }
+const routeRow = (m, name) => `<button class="mkt" data-route="${m.a}|${m.b}"><span class="m">${name}</span><span>${m.freq} a day<span class="dim"> · ${fmt(m.nm)} nm</span></span></button>`;
 function drawMapSide(){
   const box=$("#mapside");
   if(APV){ drawAirportSide(); return; }
@@ -163,8 +147,8 @@ function drawMapSide(){
   if(!mapSel && LIVE.sel!==null && drawFlightSide()) return;
   if(!mapSel){
     const top=M.markets.slice().sort((a,b)=>b.freq-a.freq).slice(0,14);
-    box.innerHTML=`<h3>Busiest markets</h3><p class="note" style="margin:0 0 9px">Click an airport or an aircraft to see more. Keep zooming in on an airport to land there.</p>`
-      + top.map(m=>`<div class="mkt"><span class="m">${m.a}–${m.b}</span><span>${m.freq} a day<span class="dim"> · ${fmt(m.nm)} nm</span></span></div>`).join("");
+    box.innerHTML=`<h3>Busiest markets</h3><p class="note" style="margin:0 0 9px">Click an airport, a route or an aircraft to see more. Keep zooming in on an airport to land there.</p>`
+      + top.map(m=>routeRow(m, routeEnds(m.a, m.b).join("–"))).join("");
     return;
   }
   const A=AP[mapSel], st=M.apStats[mapSel]||{dep:0,arr:0};
@@ -179,7 +163,7 @@ function drawMapSide(){
     +`<button class="btn sm" id="goBoard">Open airport board</button>`
     +`<button class="btn sm" id="clrSel">Clear</button></div>`
     + mine.map(m=>{const o=m.a===mapSel?m.b:m.a;
-        return `<div class="mkt"><span class="m">${o}</span><span>${m.freq} a day<span class="dim"> · ${fmt(m.nm)} nm</span></span></div>`;}).join("");
+        return routeRow(m, o);}).join("");
   $("#goAirport").onclick=()=>guard(()=>diveTo(mapSel));
   $("#goBoard").onclick=()=>{ boardAp=mapSel; $("#bAp").value=mapSel+" — "+AP[mapSel][0];
     tab="board"; drawTabs(); TABS.forEach(([x])=>$("#pane-"+x).hidden=x!=="board"); draw(); };
@@ -239,7 +223,7 @@ function drawFlightSide(){
     + `<div class="fl-day"><span class="k">This aircraft today</span>${legs.map(x=>
         `<button class="fl-leg${x===f?" on":""}" data-flgo="${x.fn}"${x===f?` aria-current="true"`:""}><span class="mono">${hhmm(x.dep)}</span><b>${esc(x.o)}–${esc(x.d)}</b><span class="dim">${lateAt(x)}${hrsHM(x.blkMin/60)}</span></button>`).join("")}</div>`
     + (rot ? `<p class="note">${hrsHM(rot.block)} of flying, then overnight at ${esc(cityName(rot.ron))}. Times are local.</p>` : "")
-    + `<div class="fl-go"><button class="btn sm" id="flSeats">Look inside</button>${seeAt ? `<button class="btn sm" id="flSee">See it at ${esc(seeAt)}</button>` : ""}</div></div>`;
+    + `<div class="fl-go"><button class="btn sm" id="flSeats">Look inside</button><button class="btn sm" data-route="${f.o}|${f.d}">See the route</button>${seeAt ? `<button class="btn sm" id="flSee">See it at ${esc(seeAt)}</button>` : ""}</div></div>`;
   $("#clrSel").onclick = ()=>{ LIVE.sel=null; if(APV) APV.follow=false; drawMapSide(); drawPlanes(); };
   if(seeAt) $("#flSee").onclick = ()=>guard(()=>openAirport(seeAt, f.fn));
   $("#flSeats").onclick = ()=>{ smType=f.t; smAdding=false; smRenaming=false; goTab("fleet"); const p=$("#cvHost")||$("#seatmapPanel"); if(p) p.scrollIntoView({block:"start"}); };

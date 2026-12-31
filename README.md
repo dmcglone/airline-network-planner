@@ -58,7 +58,7 @@ src/
   seatmap.js        cabin rules: seats, exits, monuments, seat designs
   cabin3d.js        the cabin in 3D (WebGL2, no library): shapes, light, camera
   livery.js         colours, paint layouts, each type's own paint, and the aircraft drawn side on
-  ui/               one file per tab, plus render.js, events.js and what the Map tab draws: netmap.js, airportmap.js
+  ui/               one file per tab, plus render.js, events.js and what the Map tab draws: netmap.js, airportmap.js; routecard.js is one route's card, opened from any of them
   data/
     airports.json   2,715 airports in the Americas and Europe (tools/airports.py): name, city, lat/lon, UTC offset, country
     dot_db1c.json   12,241 US markets from DOT DB1C + gravity-model sizes

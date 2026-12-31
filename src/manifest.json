@@ -48,6 +48,7 @@
  "src/ui/design.js",
  "src/ui/readout.js",
  "src/ui/growcheck.js",
+ "src/ui/routecard.js",
  "src/ui/money.js",
  "src/ui/events.js",
  "src/ui/map.js",

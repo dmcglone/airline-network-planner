@@ -21,6 +21,7 @@ function scheduleEcon(){
     econOf(M);
     drawKpis();
     fillRouteMoney();
+    routeMoneyIn();
     if(typeof readoutAfterEcon === "function") readoutAfterEcon();
     if(tab === "delays" && $(".dl-kpis")) { $(".dl-kpis").innerHTML = delayKpis(relOf(M)); $("#stormOut").innerHTML = stormHTML(); }   // connections need the passengers
   }, 60);
@@ -179,7 +180,7 @@ function cutCell(r){
   // Losing money or breaking a check: still possible, not offered as the answer.
   const worse = R && !R.err && (R.net < 0 || R.fails[1] > R.fails[0]);
   return `<td class="cutv">${verdict}</td>`
-    + `<td class="cuta"><button class="btn sm" data-review="${esc(r.o)}|${esc(r.d)}">Review</button> `
+    + `<td class="cuta"><button class="btn sm" data-route="${esc(r.o)}|${esc(r.d)}">Review</button> `
     + `<button class="btn sm${worse ? " quiet" : ""}" data-cut="${esc(r.o)}|${esc(r.d)}">${worse ? "Cut anyway" : "Cut"}</button></td>`;
 }
 
