@@ -9,7 +9,8 @@ rather than copied:
   @net  the airport table, the demand data, the station list, and the route
         seed taken from network.json — plus the config, fleet and Form 41
         economics blocks
-  @geo  the coastline and border geometry
+  @geo  the coastline and border geometry, the light version where the page can
+        fetch the fine one
 Everything else is copied through verbatim.
 """
 import argparse, base64, functools, hashlib, shutil, json, pathlib, sys, tempfile
@@ -44,6 +45,7 @@ def gen_net(defer_demand=False):
            "stations": load("stations.json")}
     if defer_demand:
         net["demandUrl"] = demand_file()[0]
+        net["coastUrl"] = coast_file()[0]
         net["layoutsUrl"] = layout_files()[0] + "/"
         net["layoutsNone"] = " " + " ".join(sorted(set(net["airports"]) - set(layouts()))) + " "
     else:
@@ -76,6 +78,12 @@ def demand_file():
     so new data is a new address and unchanged data stays cached."""
     text = json.dumps(demand(), separators=(",", ":"))
     return f"demand.{hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]}.json", text
+
+def coast_file():
+    """The fine shore the page fetches when the map first opens, named by a hash
+    for the reason demand_file() gives."""
+    text = (D / "coast.json").read_text(encoding="utf-8")
+    return f"coast.{hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]}.json", text
 
 @functools.lru_cache(maxsize=1)
 def layouts():
@@ -116,8 +124,9 @@ def write_layouts(dist):
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
-def gen_geo():
-    return "</script>\n" + block("geo", load("geo.json"))
+def gen_geo(defer=False):
+    """A page that can fetch the fine shore carries a light one to start with."""
+    return "</script>\n" + block("geo", load("geo.json" if defer else "coast.json"))
 
 def gen_fonts():
     """The display face, Barlow Condensed (SIL OFL 1.1, src/assets/fonts/OFL.txt),
@@ -141,7 +150,7 @@ def build(defer_demand=False):
     for rel in json.load(open(ROOT / "src/manifest.json")):
         if rel in GENERATED:
             fn = GENERATED[rel]
-            out.append(fn(defer_demand) if fn is gen_net else fn())
+            out.append(fn() if fn is gen_fonts else fn(defer_demand))
             continue
         p = ROOT / rel
         if not p.exists():
@@ -221,6 +230,10 @@ def main():
         shutil.copyfile(ROOT / "src/assets/og.png", ROOT / "dist" / "og.png")
         name, text = demand_file()
         for old in (ROOT / "dist").glob("demand*.json"):     # last build's, under its old name
+            old.unlink()
+        (ROOT / "dist" / name).write_text(text, encoding="utf-8")
+        name, text = coast_file()
+        for old in (ROOT / "dist").glob("coast*.json"):
             old.unlink()
         (ROOT / "dist" / name).write_text(text, encoding="utf-8")
         write_layouts(ROOT / "dist")

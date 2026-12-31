@@ -21,24 +21,44 @@ const NET_TINT = [[-112, 36, 13, 10, "#B79F74", .85], [-105, 27, 9, 8, "#B09A70"
   [134, -25, 17, 8, "#B58F62", .95], [112, 2, 22, 9, "#416E42", .8], [77, 24, 9, 7, "#97905F", .6], [95, 61, 60, 7, "#54694F", .75], [100, 71, 60, 5, "#A3AAA2", .85]];
 
 let netGeo = null;
-/* Each outline once, with the box it fits in, and twice more with fewer points
-   for seeing from far away. The ground's colours are one small picture: they are
-   soft, so it can be stretched. */
+/* An outline is kept as its points, fewer of them the further away it is seen from,
+   and is made into a path when it is first drawn that way. The gaps are in degrees. */
+const NET_GAP = [0, .02, .045, .1, .2, .4];
+function netTrace(P, shut){                                    // p to fill, q to stroke: not along 180 degrees, where the data is cut in two
+  const p = new Path2D(), q = new Path2D(); let last = null;
+  for(const m of P){ const cut = last && Math.abs(m[0]) > 179.9 && Math.abs(last[0]) > 179.9; last ? p.lineTo(m[0], m[1]) : p.moveTo(m[0], m[1]); last && !cut ? q.lineTo(m[0], m[1]) : q.moveTo(m[0], m[1]); last = m; }
+  if(shut) p.closePath(); return {p, q};
+}
+/* What of a ring is inside a box. It runs along the box's edge where the rest was. */
+function netCrop(P, b){
+  for(const [i, end, way] of [[0, b[0], 1], [0, b[2], -1], [1, b[1], 1], [1, b[3], -1]]){
+    const out = []; let a = P[P.length-1], was = a && (a[i] - end)*way >= 0;
+    for(const c of P){ const is = (c[i] - end)*way >= 0; if(is !== was){ const t = (end - a[i])/(c[i] - a[i]); out.push([a[0] + (c[0] - a[0])*t, a[1] + (c[1] - a[1])*t]); } if(is) out.push(c); a = c; was = is; }
+    P = out;
+  }
+  return P;
+}
+/* A shape's path with points no closer than NET_GAP[lv]. A continent seen from close
+   up is cropped first: nearly all of it is off the map, and it costs as much to draw. */
+function netPath(s, lv, b){
+  lv = Math.min(lv, s.top); const g = NET_GAP[lv];
+  const P = s.pts[lv] || (s.pts[lv] = (last => s.pts[0].filter((m, i, l) => !i || i === l.length - 1 || Math.hypot(m[0] - last[0], m[1] - last[1]) >= g ? (last = m, true) : false))(null));
+  if(s.shut && P.length > 600 && (s.b[0] < b[0] || s.b[2] > b[2] || s.b[1] < b[1] || s.b[3] > b[3])) return netTrace(netCrop(P, b), true);
+  return s.at[lv] || (s.at[lv] = netTrace(P, s.shut));
+}
+/* Every outline, with the box it fits in. The ground's colours are one small
+   picture: they are soft, so it can be stretched. */
 function netShapes(){
   if(netGeo) return netGeo;
-  const trace = (P, shut, gap) => {                            // p to fill, q to stroke: not along 180 degrees, where the data is cut in two
-    const p = new Path2D(), q = new Path2D(); let last = null;
-    P.forEach((m, i) => { if(last && gap && i < P.length - 1 && Math.hypot(m[0] - last[0], m[1] - last[1]) < gap) return;
-      const cut = last && Math.abs(m[0]) > 179.9 && Math.abs(last[0]) > 179.9; last ? p.lineTo(m[0], m[1]) : p.moveTo(m[0], m[1]); last && !cut ? q.lineTo(m[0], m[1]) : q.moveTo(m[0], m[1]); last = m; });
-    if(shut) p.closePath(); return {p, q}; };
-  const shape = shut => s => { const P = unpackLine(s).map(m => merc(m[0], m[1])), x = P.map(m => m[0]), y = P.map(m => m[1]), b = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)], big = Math.max(b[2] - b[0], b[3] - b[1]); return {b, at: [trace(P, shut, 0), big > .3 && trace(P, shut, .1), big > 1.2 && trace(P, shut, .4)]}; };
+  wantCoast();
+  const shape = shut => s => { const P = unpackLine(s).map(m => merc(m[0], m[1])), x = P.map(m => m[0]), y = P.map(m => m[1]), b = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)], big = Math.max(b[2] - b[0], b[3] - b[1]); return {b, shut, pts: [P], at: [], top: NET_GAP.findLastIndex(d => big >= 3*d)}; };
   const c = el("canvas"), k = 3, x0 = -180, y0 = -170, g = c.getContext("2d"); c.width = 360*k; c.height = 260*k; g.fillStyle = NET_LAND; g.fillRect(0, 0, c.width, c.height);
   for(const o of [-360, 0, 360]) for(const [lon, lat, rx, ry, col, a] of NET_TINT){            // each a turn of the world either way too, so 180 degrees shows no seam
     if(lon + o + rx*1.5 < -180 || lon + o - rx*1.5 > 180) continue;
     const [x, y] = merc(lon, lat), q = Math.max(y - merc(lon, Math.min(83, lat + ry))[1], merc(lon, Math.max(-83, lat - ry))[1] - y), hex = v => col + Math.round(v*255).toString(16).padStart(2, "0");
     g.setTransform(rx*1.5*k, 0, 0, q*1.5*k, (x + o - x0)*k, (y - y0)*k); const f = g.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0, hex(a)); f.addColorStop(.45, hex(a*.75)); f.addColorStop(1, hex(0)); g.fillStyle = f; g.fillRect(-1, -1, 2, 2);
   }
-  return netGeo = {land: GEO.land.map(shape(true)), lakes: GEO.lakes.map(shape(true)), border: GEO.border.map(shape(false)), state: GEO.state.map(shape(false)), tint: c, box: [x0, y0, 360, 260]};
+  return netGeo = {land: GEO.land.map(shape(true)), lakes: GEO.lakes.map(shape(true)), isles: GEO.isles.map(shape(true)), border: GEO.border.map(shape(false)), state: GEO.state.map(shape(false)), tint: c, box: [x0, y0, 360, 260]};
 }
 /* How the map sits in its box: pixels to a unit, and the unit at the top left. */
 function netFrame(){
@@ -56,20 +76,22 @@ function netSize(c, F, dpr){ const w = Math.round(F.w*dpr), h = Math.round(F.h*d
 function landFrame(F){ const a = Math.round(F.w/6), b = Math.round(F.h/6); return {w: F.w + 2*a, h: F.h + 2*b, k: F.k, x: F.x - a/F.k, y: F.y - b/F.k}; }
 function paintLand(F, dpr, quick){
   const c = NET.land || (NET.land = el("canvas")), g = netSize(c, F, dpr), G = netShapes(), px = 1/F.k, m = 12*px, round = [-360, 0, 360];      // the world goes on past 180 degrees
-  const seen = (L, slack) => { const p = new Path2D(), q = new Path2D(), least = 1.2*px, lv = .4*F.k < slack ? 2 : .1*F.k < slack ? 1 : 0;      // slack: how many pixels a line may stray
+  const seen = (L, slack) => { const p = new Path2D(), q = new Path2D(), least = Math.max(1.2, .8*slack)*px, lv = NET_GAP.findLastIndex(d => d*F.k < slack), M = 30*px;      // slack: how many pixels a line may stray
     for(const o of round) for(const s of L){ if(s.b[0] + o > F.x + F.w*px + m || s.b[2] + o < F.x - m || s.b[1] > F.y + F.h*px + m || s.b[3] < F.y - m || (s.b[2] - s.b[0] < least && s.b[3] - s.b[1] < least)) continue;
-      const u = lv && (s.at[lv] || s.at[1]) || s.at[0], at = new DOMMatrix([1, 0, 0, 1, o, 0]); p.addPath(u.p, at); q.addPath(u.q, at); }
+      const u = netPath(s, lv, [F.x - o - M, F.y - M, F.x - o + F.w*px + M, F.y + F.h*px + M]), at = new DOMMatrix([1, 0, 0, 1, o, 0]); p.addPath(u.p, at); q.addPath(u.q, at); }
     return {p, q}; };
-  const fine = quick ? 3 : 1.3, land = seen(G.land, fine), wide = seen(G.land, quick ? 8 : 4), lakes = seen(G.lakes, fine), frame = () => g.setTransform(F.k*dpr, 0, 0, F.k*dpr, -F.x*F.k*dpr, -F.y*F.k*dpr);
+  const fine = quick ? 3 : 1.3, land = seen(G.land, fine), wide = seen(G.land, quick ? 8 : 4), lakes = seen(G.lakes, fine), isles = seen(G.isles, fine), frame = () => g.setTransform(F.k*dpr, 0, 0, F.k*dpr, -F.x*F.k*dpr, -F.y*F.k*dpr);
   g.globalCompositeOperation = "source-over"; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); frame(); g.lineJoin = "round";
-  // the ground first, so its colours and its shaded edge stop at the shore, then the sea in under it
-  g.fillStyle = NET_LAND; g.fill(land.p); g.globalCompositeOperation = "source-atop"; for(const o of round) if(o - 180 < F.x + F.w*px && o + 180 > F.x) g.drawImage(G.tint, G.box[0] + o, ...G.box.slice(1));
-  g.strokeStyle = "rgba(30,44,40,.22)"; g.lineWidth = 5*px; g.stroke(wide.q); g.globalCompositeOperation = "destination-over";
-  for(const [w, a] of [[6, .08], [12, .06], [20, .05]]){ g.strokeStyle = `rgba(150,196,206,${a})`; g.lineWidth = w*px; g.stroke(wide.q); }      // shallow water along the coast
-  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = NET_SEA; g.fillRect(0, 0, c.width, c.height); frame(); g.globalCompositeOperation = "source-over";
+  // the ground first, with the lakes cut out of it, so its colours, its shaded edge and
+  // the borders stop at the shore, then the sea in under it
+  g.fillStyle = NET_LAND; g.fill(land.p); g.globalCompositeOperation = "destination-out"; g.fill(lakes.p); g.globalCompositeOperation = "source-over"; g.fill(isles.p); g.globalCompositeOperation = "source-atop"; for(const o of round) if(o - 180 < F.x + F.w*px && o + 180 > F.x) g.drawImage(G.tint, G.box[0] + o, ...G.box.slice(1));
+  g.strokeStyle = "rgba(30,44,40,.22)"; g.lineWidth = 5*px; g.stroke(wide.q);
   g.strokeStyle = "rgba(255,255,250,.16)"; g.lineWidth = .8*px; g.stroke(seen(G.state, fine).q);
   g.strokeStyle = "rgba(255,255,250,.36)"; g.lineWidth = px; g.stroke(seen(G.border, fine).q);
-  g.fillStyle = NET_SEA; g.fill(lakes.p); g.strokeStyle = "rgba(240,246,240,.3)"; g.lineWidth = .8*px; g.stroke(lakes.q);      // over the borders that cross them
+  g.strokeStyle = "rgba(240,246,240,.3)"; g.lineWidth = 1.7*px; g.stroke(lakes.q); g.stroke(isles.q);      // half of it is over water and not drawn, nor is the edge two lakes share
+  g.globalCompositeOperation = "destination-over";
+  for(const [w, a] of [[6, .08], [12, .06], [20, .05]]){ g.strokeStyle = `rgba(150,196,206,${a})`; g.lineWidth = w*px; g.stroke(wide.q); }      // shallow water along the coast
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = NET_SEA; g.fillRect(0, 0, c.width, c.height); frame(); g.globalCompositeOperation = "source-over";
   g.strokeStyle = "rgba(240,246,240,.42)"; g.lineWidth = .9*px; g.stroke(land.q);
   NET.on = Object.assign({dpr, quick}, F);
 }

@@ -1,13 +1,22 @@
 /* ================= ROUTE MAP ================= */
-const GEO = (()=>{ try { const e=document.getElementById("geo");
+let GEO = (()=>{ try { const e=document.getElementById("geo");
   if(e) return JSON.parse(e.textContent); }
-  catch(err){ console.error("geo data unreadable",err); } return {land:[],lakes:[],border:[],state:[]}; })();
-/* One outline, as tools/geo_natural.py packs it: steps in hundredths of a degree,
+  catch(err){ console.error("geo data unreadable",err); } return {land:[],lakes:[],isles:[],border:[],state:[],per:1}; })();
+/* On the web the page carries a light outline, and the fine one is fetched the
+   first time the map is drawn. The light one stays if it cannot be. */
+let coastWait = null;
+function wantCoast(){
+  return coastWait || (coastWait = !RAW.coastUrl ? Promise.resolve(true) : fetch(RAW.coastUrl, {cache: "force-cache"})
+    .then(r => r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)))
+    .then(j => { GEO = j; netGeo = null; NET.sharpen = true; wakeNet(); return true; })
+    .catch(e => { console.warn("fine coast unavailable", e); return false; }));
+}
+/* One outline, as tools/geo_natural.py packs it: steps of 1/GEO.per of a degree,
    five bits a character. */
 function unpackLine(s){
   const out=[]; let i=0, x=0, y=0;
   const step=()=>{ let v=0, sh=0, c; do { c=s.charCodeAt(i++)-63; v|=(c&31)<<sh; sh+=5; } while(c>=32); return v&1 ? ~(v>>1) : v>>1; };
-  while(i<s.length){ x+=step(); y+=step(); out.push([x/100,y/100]); }
+  while(i<s.length){ x+=step(); y+=step(); out.push([x/GEO.per,y/GEO.per]); }
   return out;
 }
 const merc = (lon,lat) => [lon, -(180/Math.PI)*Math.log(Math.tan(Math.PI/4 + Math.max(-84,Math.min(84,lat))*Math.PI/360))];

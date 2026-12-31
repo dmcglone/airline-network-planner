@@ -257,8 +257,8 @@ const MODEL_SECTIONS = [
          clocks are set for. Each light is an airport in the planner's table, brighter
          the more passengers it handles in the demand data, on any airline. The
          colours of the land are painted for the look of it. The shoreline is
-         simplified, so some airports on a coast or a small island sit in the water
-         when you zoom in.`]
+         simplified. Where it leaves an airport in the water, often one built on made
+         ground, the land is drawn out under its runways.`]
   },
   {
     id: "airport", page: true, h: "How the airport map works",
@@ -439,8 +439,8 @@ const MODEL_SECTIONS = [
          Statistics and Delay Causes, January to October 2026.`,
         `Coastlines, lakes and borders: Natural Earth, in the public domain.`,
         `Airport layouts: © OpenStreetMap contributors, openstreetmap.org/copyright,
-         under the Open Database Licence. The layout files this site serves are
-         offered under the same licence.`,
+         under the Open Database Licence. The layout files this site serves, and
+         the runway ground added to its coastline, are offered under the same licence.`,
         `Display type: Barlow Condensed by Jeremy Tribby, under the SIL Open Font
          License, served from this site.`]
   }

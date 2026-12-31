@@ -608,10 +608,15 @@ OpenStreetMap had done most of the job.
   of 8 June, the schedule's design day, with city lights scaled by the passengers
   in the demand data. Aircraft wear the livery. Routes stay faint until an airport
   is pointed at. Zooming in on an airport opens it, and zooming out comes back.
-- **The ground.** Coasts, lakes, borders and state lines are Natural Earth's 1:50m
-  set, trimmed by `tools/geo_natural.py`: fine within three degrees of an airport in
-  the table, coarse elsewhere. About one airport in eleven still sits just off its
-  shore. The 1:10m set should fix most of those, and it is several times the size.
+- **The ground.** Shores and lakes are Natural Earth's 1:10m set, and borders and
+  state lines its 1:50m one, trimmed by `tools/geo_natural.py`: finest close to an
+  airport in the table, coarse far from any. With the 1:50m shores, 281 of the 2,715
+  airports were in the water. The finer set and the islands inside lakes brought
+  that to 130, and the land is carried out under the runways of those, mostly
+  ground made since the shore was mapped. `verify.py` checks all 2,715. The file is
+  486 KB, so the page carries a light outline and fetches the fine one when the map
+  first opens. Left out: beaches, rivers, and the true shape of a few islets, which
+  are drawn as the ground round their runway.
 
 ---
 
