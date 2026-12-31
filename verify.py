@@ -148,7 +148,8 @@ CRAFT = """([a, t]) => {
     st.stations.push(t); st.roles[t] = 'Hub'; st.roles.DEN = t; st.feed[t] = 1;
     st.brand = t; st.code = t; st.spacing = t; st.spare = a; st.redeye = t;
     st.livery = {color: a, color2: a, scheme: t, mark: t, logo: t, cabin: a, light: a, lights: {night: {ceil: a, wall: t, level: t}, [t]: {level: 50}}, parts: {tail: a, body: t, [t]: '#FFFFFF'},
-        nameAt: {x: a, y: t, s: a}, markAt: {x: t, y: a, s: t}};
+        nameAt: {x: a, y: t, s: a}, markAt: {x: t, y: a, s: t},
+        types: {A320: {color: a, color2: t, scheme: t, mark: a, parts: {tail: t, [t]: '#FFFFFF'}, nameAt: {x: t, y: 0, s: 1}}, [t]: {color: a}, E175: t, A321: null}};
     return st; }"""
 
 # Every tab, then the seatmap and the Settings preview for the A320. Nothing may
@@ -363,11 +364,27 @@ PAINTS = """() => {
         if(!t){ bad.push(who + ': no name'); continue; }
         const b = t.getBBox(), d = sideDims(f);
         if(b.x < d.Ln || b.x + b.width > d.Ln + d.cab) bad.push(who + ': the name runs off the cabin');
-        // the fin is one shared shape, used by every aircraft on the page
-        if(at && getComputedStyle(document.querySelector('#liveryTail .pl-tail')).fill !== 'rgb(255, 255, 255)') bad.push(who + ': the tail is not the colour picked for it');
+        // each aircraft carries its own fin, since types can be painted differently
+        if(at && getComputedStyle(svg.querySelector('symbol .pl-tail')).fill !== 'rgb(255, 255, 255)') bad.push(who + ': the tail is not the colour picked for it');
       }
     for(const mark of LIVERY_MARKS) if(mark !== 'logo' && !finMark({mark}, 'MA')) bad.push(mark + ' draws nothing');
     box.remove(); [state.brand, state.livery] = JSON.parse(was); applyLivery(); return {bad, n}; }"""
+
+# What an A321 painted apart and an A320 in the airline's colours wear, read off
+# the drawings: [A321, A320] for each place.
+WORN = """() => { const css = c => { const d = document.createElement('i'); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; }, two = f => ['A321', 'A320'].map(f);
+    goTab('fleet'); const hangar = two(t => getComputedStyle(document.querySelector(`[data-hgtype="${t}"] symbol .pl-tail`)).fill), mark = document.querySelectorAll('#hangar symbol g[transform] path').length === state.fleet.length;
+    // the small aircraft stamped on the map: which of the two colours its pixels are nearest
+    const near = t => { const a = planeArt(t, 20, '', 2).c, p = a.getContext('2d').getImageData(0, 0, a.width, a.height).data, n = {'15, 118, 110': 0, '197, 106, 18': 0};
+      for(let i = 0; i < p.length; i += 4) if(p[i+3] > 200) for(const k in n) if(k.split(', ').every((v, j) => Math.abs(v - p[i+j]) < 6)) n[k]++;
+      return `rgb(${Object.keys(n).sort((x, y) => n[y] - n[x])[0]})`; };
+    NET.art.clear(); const art = two(near), map = two(t => css(topPaint(dimsOf(t), t).tail));
+    goTab('schedule'); const fins = two(t => { const r = [...document.querySelectorAll('#tSched tbody tr')].find(x => x.cells[2].textContent === t); return getComputedStyle(r.querySelector('.fin')).getPropertyValue('--livery').trim(); });
+    return {hangar, mark, map, art, fins}; }"""
+TYPES_MOVE = """() => { const own = () => JSON.stringify(state.livery.types), was = own(), r = {}; goTab('settings'); document.querySelector("[data-lvwho='A321']").click();
+    document.querySelector('#lvLikeRest').click(); r.back = own() === undefined && liveryFor('A321').color === state.livery.color; doUndo(); r.undone = own() === was;
+    const f = state.fleet.find(x => x.t === 'A321'); smRenameRefs('A321', 'NEO'); f.t = 'NEO'; applyLivery(); r.renamed = own() === was.replace('A321', 'NEO') && lvSlot('NEO') === 1;
+    state.fleet = state.fleet.filter(x => x.t !== 'NEO'); applyLivery(); r.removed = own() === undefined; return r; }"""
 
 def check_drawings(b, page_url):
     """The seatmap and the livery, measured rather than looked at."""
@@ -396,6 +413,18 @@ def check_drawings(b, page_url):
         moved = round(name.bounding_box()["x"] - q["x"]); a = sp.evaluate("()=>state.livery"); sp.reload(); ready(); z = sp.evaluate("()=>state.livery")
         good = abs(moved - 50) <= 2 and a == z and (z.get("parts") or {}).get("tail") == "#FFFFFF" and "nameAt" in z
         out.append(("painted by part", good, "a white tail and a name dragged 50 px, both kept" if good else json.dumps([moved, a, z])))
+        # one type painted apart: it wears it everywhere, the rest of it follows the
+        # airline, and it goes back in one press
+        sp.evaluate("()=>{ startAirline('__example'); goTab('settings'); }"); ready()
+        for css in ("[data-lvwho='A321']", "[data-lvcolor='#0F766E']", "[data-lvscheme='dipped']", "[data-lvwho='']", "[data-lvmark='star']", "[data-lvcolor2='#1F4E8C']"):
+            sp.click(css); sp.wait_for_timeout(150)
+        a = sp.evaluate("()=>state.livery"); sp.reload(); ready(); z = sp.evaluate("()=>state.livery"); r = sp.evaluate(WORN)
+        want = {"color": "#C56A12", "mark": "star", "color2": "#1F4E8C", "types": {"A321": {"color": "#0F766E", "scheme": "dipped"}}}
+        teal, amber = "rgb(15, 118, 110)", "rgb(197, 106, 18)"
+        good = a == want and z == want and all(r[k] == [teal, amber] for k in ("hangar", "map", "art")) and r["fins"] == ["#0F766E", "#C56A12"] and r["mark"]
+        out.append(("one type's paint", good, "on the hangar, the map and the flight list, kept, and the rest follows the airline" if good else json.dumps([a, z, r])[:400]))
+        r = sp.evaluate(TYPES_MOVE)
+        out.append(("paint and types", all(r.values()), "a renamed type keeps its paint, a removed one takes it along, Undo and Paint it like the rest" if all(r.values()) else json.dumps(r)))
     except Exception as e:
         out.append(("drawings", False, "threw: " + str(e).splitlines()[0][:160]))
     if errs: out.append(("page errors", False, str(errs[:2])))
@@ -889,15 +918,8 @@ def check_network_map(b, page_url):
     if errs: out.append(("page errors", False, str(errs[:2])))
     sp.close(); return out
 
-def check_links(b, page_url):
-    """Opening a link must not cost anybody their airline, and a score to beat
-    must not give the answer away.
-
-    Until 30 Dec 2026 a Share link was saved straight over the visitor's own
-    airline with nothing to undo, and the link Share leaves in the address undid
-    every later edit on the next reload. Each case ends in a reload, because
-    that is where both were lost.
-    """
+def _link_cases(b, page_url):
+    """What every link test needs: a page of its own, a way to open a link, a look at the result."""
     out = []
     def case(name, fn):
         sp = b.new_page(viewport={"width":1480,"height":1050})
@@ -913,6 +935,18 @@ def check_links(b, page_url):
     def settle(sp):
         sp.wait_for_function("()=>demandSettled && econReady()", timeout=20000); sp.wait_for_timeout(500)
     def look(sp): return sp.evaluate(SEEN)
+    return out, case, go, settle, look
+
+def check_links(b, page_url):
+    """Opening a link must not cost anybody their airline, and a score to beat
+    must not give the answer away.
+
+    Until 30 Dec 2026 a Share link was saved straight over the visitor's own
+    airline with nothing to undo, and the link Share leaves in the address undid
+    every later edit on the next reload. Each case ends in a reload, because
+    that is where both were lost.
+    """
+    out, case, go, settle, look = _link_cases(b, page_url)
 
     # what the two links are made from: a friend's airline, and each mission won
     mk = b.new_page(); mk.goto(page_url); settle(mk)
@@ -1004,6 +1038,40 @@ def check_links(b, page_url):
         good = "different version" in s["band"]
         return ("called out as flown on different figures" if good else s["band"][:160]), good
     case("score from old figures", old)
+    return out
+
+def check_designs(b, page_url):
+    """A link with paint in it. It must change nothing until the visitor says so."""
+    out, case, go, settle, look = _link_cases(b, page_url)
+    # A design: offered on the visitor's own aircraft, and nothing happens until they say
+    LOOK = "()=>({offer: !$('#designOffer').hidden, views: document.querySelectorAll('#designOffer .sideview').length, hash: location.hash.slice(0, 7), livery: JSON.stringify(state.livery), brand: state.brand, routes: state.routes.length, back: !!document.querySelector('[data-backown]')})"
+    mk = b.new_page(); mk.goto(page_url); settle(mk)
+    paint = mk.evaluate("""async () => { state.brand = 'Secret Air'; state.livery = {color: '#0F766E', color2: '#C56A12', mark: 'bird', cabin: '#5E2A30', light: 'night', types: {A321: {scheme: 'solid'}, E175: {color: '#1F4E8C'}}}; applyLivery();
+        const l = await designLink(); return l.slice(l.indexOf('#')); }"""); inside = mk.evaluate("(h)=>unpackLink(h.slice(7))", paint); mk.close()
+
+    def design(sp):
+        go(sp); sp.evaluate(OWN); sp.evaluate("()=>{ setLivery({cabin: '#8B8F94', light: 'sunset'}, 'x'); }"); sp.wait_for_timeout(300)
+        was = sp.evaluate(LOOK); go(sp, paint); a = sp.evaluate(LOOK); sp.reload(); settle(sp); r = sp.evaluate(LOOK)
+        sp.click("#dzOn"); sp.wait_for_timeout(300); on = sp.evaluate(LOOK); sp.reload(); settle(sp); k = sp.evaluate(LOOK)
+        go(sp, paint); same = sp.evaluate(LOOK); L = json.loads(k["livery"]); fleet = sp.evaluate("()=>state.fleet.map(f=>f.t)")
+        own = {t: p for t, p in {"A321": {"scheme": "solid"}, "E175": {"color": "#1F4E8C"}}.items() if t in fleet}
+        good = "Secret" not in inside and "cabin" not in inside and a["offer"] and a["views"] and a["livery"] == was["livery"] and r["offer"] and r["hash"] == "#paint=" \
+            and L == dict({"color": "#0F766E", "mark": "bird", "color2": "#C56A12", "cabin": "#8B8F94", "light": "sunset"}, **({"types": own} if own else {})) \
+            and on["livery"] == k["livery"] and not k["offer"] and not same["offer"] and all(x["routes"] == was["routes"] and x["brand"] == was["brand"] and not x["back"] for x in (a, r, on, k)) and on["hash"] == ""
+        return ("shown first, then worn and kept, with your cabin, name and routes as they were" if good else json.dumps([inside, was, a, r, on, k, same])[:600]), good
+    case("a design link", design)
+
+    def design_first(sp):
+        go(sp, paint); w = sp.evaluate("()=>({welcome: !$('#welcome').hidden, said: /paint design/.test($('#welcome').innerText), offer: !$('#designOffer').hidden})")
+        sp.click(".welcome-card[data-starter='hub']"); settle(sp); a = sp.evaluate(LOOK); sp.click("#dzOff"); sp.wait_for_timeout(200); n = sp.evaluate(LOOK)
+        hits = []
+        for frag in ("#paint=", "#paint=zzz", "#paint=r" + "bnVsbA", "#paint=r" + __import__("base64").b64encode(b'{"color":"red\\"><img src=x onerror=window.__xss=1>"}').decode().rstrip("=")):
+            go(sp, frag); s = sp.evaluate(LOOK); hits += [frag] if s["offer"] or s["hash"] or sp.evaluate("()=>!!window.__xss") else []
+        nasty = __import__("base64").urlsafe_b64encode(json.dumps({"color": "#112233", "color2": "<img src=x onerror=window.__xss=1>", "logo": "x\"><img src=x onerror=window.__xss=1>", "mark": "logo", "types": {"<img src=x>": {"color": "#FFFFFF"}, "A320": {"parts": {"tail": "<img>"}}}}).encode()).decode().rstrip("=")
+        go(sp, "#paint=r" + nasty); s = sp.evaluate(LOOK); sp.click("#dzOn"); sp.wait_for_timeout(400); x = json.loads(sp.evaluate(LOOK)["livery"]); ran = sp.evaluate("()=>!!window.__xss || !!document.querySelector('img[src=\"x\"]')")
+        good = w == {"welcome": True, "said": True, "offer": False} and a["offer"] and not n["offer"] and n["livery"] == a["livery"] and n["hash"] == "" and not hits and s["offer"] and x["color"] == "#112233" and set(x) <= {"color", "mark", "cabin", "light", "lights"} and not ran
+        return ("a first visit picks an airline and is then asked; bad ones are ignored" if good else json.dumps([w, a, n, hits, s, x, ran])[:600]), good
+    case("a design, first visit", design_first)
     return out
 
 
@@ -1119,7 +1187,7 @@ def main():
         retimed_report = check_retimed(pg)
         starter_report = check_starters(pg)
         shared_report = check_untrusted(b, pg, page_url)
-        links_report = check_links(b, page_url)
+        links_report = check_links(b, page_url) + check_designs(b, page_url)
         delays_report = check_delays(b, page_url)
         storm_report = check_storm(b, page_url)
         airport_report = check_airport(b, page_url) + check_layout_file()

@@ -511,8 +511,15 @@ measured.
   **Paint by part** (December 2026): five more layouts (retro stripes, ribbon,
   split, keel, fade), a colour of its own for the body, underside, tail, engines,
   winglets or name, a name and tail mark that can be dragged and sized, and Save
-  picture. One design fits all 18 airframes. Left out: a livery per fleet type,
-  and free-form drawing in layers.
+  picture. One design fits all 18 airframes. Left out: free-form drawing in
+  layers.
+  **Paint per type** (December 2026): any aircraft type can be painted apart, and
+  stores only what differs, so the rest of it still follows the airline. It shows
+  on the hangar, seatmap, map, gates, Board, Schedule and flight bars. **Share this
+  design** (`src/ui/design.js`) puts the paint in a link and nothing else. The
+  link shows the design on the visitor's own aircraft and waits for a yes. Left
+  out: a logo or cabin colours per type, paint for a single aircraft, and a
+  gallery of other people's designs, which would need a server.
 - **Flight card** (`src/ui/map.js`, December 2026). Tap an aircraft on the map
   for the flight: the aircraft in your paint, how far along it is, who is on
   board, fares, and what is left after its direct costs, all from the Economics
@@ -569,7 +576,7 @@ medium adds a setting or a check, large changes the engine or needs new data.
 | 1 | Delays on the departures boards (airline.game) | **Built**, item 1: where the delay started, and what removing it costs | done |
 | 2 | Nothing seen in either | **Built**, item 1: a storm at one airport, on the Delays tab, the map and the Board | done |
 | 3 | An eight-week scorecard per route (airline.game) | **Route card.** One place for a route's load, fares, result, connections, punctuality and the one tested change that helps it most. The figures exist; they sit in four tabs | small |
-| 4 | Community livery templates, paid extras (airline-simulator) | **A livery per aircraft type, and a link that carries only the design.** Free, no server | small |
+| 4 | Community livery templates, paid extras (airline-simulator) | **Built**, item 13: a livery per aircraft type, and a link that carries only the design. Free, no server | done |
 | 5 | Achievements (airline-simulator) | **Logbook of planning firsts** (item 13), kept in the browser | small |
 | 6 | Real gates and slots (airline.game) | **Gate caps** (item 6), with Fix proposing a retiming that has been tested. The real gates are drawn now (item 15), so a cap could start from how many an airport has | medium |
 | 7 | Range that depends on seating (airline-simulator) | **Payload and range** (item 10): fewer seats fly further, shown on the map as the cabin is edited | medium |

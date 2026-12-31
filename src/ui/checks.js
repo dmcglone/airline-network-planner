@@ -137,6 +137,7 @@ function draw(){
   else if(tab==="settings") drawSettings();
   else if(tab==="model") drawModel();
   else drawChecks();
+  drawDesignOffer();
   if(typeof linkGlossary === "function") linkGlossary();
 }
 let pending=null;

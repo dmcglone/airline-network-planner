@@ -54,7 +54,7 @@ function drawBoard(){
       const [cls,txt]=isDep?statusDep(t,now,del):statusArr(t,now,del);
       const other=isDep?f.d:f.o, oa=AP[other];
       return `<tr><td class="t">${hhmm(t)}${del?`<div class="sub" style="color:#FF7A6B">${hhmm(t+del)}</div>`:""}</td>`
-        +`<td class="t">${finUse(15)}${esc(flightNo(f.fn))}</td>`
+        +`<td class="t">${finUse(15, f.t)}${esc(flightNo(f.fn))}</td>`
         +`<td><span class="city">${esc(oa?cityName(other):other)}</span> <span class="sub">${other}</span>`
         +`<div class="sub">${esc(oa?oa[0]:"")}</div></td>`
         +`<td class="gate">${named && esc(gateName(ap, isDep?f.gDep:f.gArr)) || "—"}</td>`

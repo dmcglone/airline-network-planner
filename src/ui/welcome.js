@@ -53,7 +53,7 @@ function welcomeCards(){
 
 function drawWelcome(){
   const host = $("#welcome"); if(!host) return;
-  host.hidden = !welcomeOpen;
+  host.hidden = !welcomeOpen; drawDesignOffer();           // a design somebody sent waits behind this window
   if(!welcomeOpen){ host.innerHTML = ""; return; }
   host.innerHTML =
       `<div class="welcome-inner" role="dialog" aria-modal="true" aria-labelledby="welcomeH">`
@@ -62,6 +62,7 @@ function drawWelcome(){
     + `cut routes, move the gauges around, and the planner rebuilds the whole day every time you do. `
     + `It then checks its own work against ten rules and tells you when it has broken one. `
     + `Nothing here is a forecast of any real airline.</p>`
+    + (designOffer ? `<p class="note"><b>Somebody sent you a paint design.</b> Pick an airline and you can put it on.</p>` : "")
     + `<div class="welcome-grid">`
     + welcomeCards().map(c => {
         // Say which one is open behind this window. A first visit has the full

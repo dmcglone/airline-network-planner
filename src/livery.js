@@ -13,6 +13,9 @@
    An aircraft wears the colours exactly as picked, in either theme, because it
    is white and outlined. Everywhere else they are text and marks on the page.
 
+   An aircraft type can be painted differently from the rest. `types` holds what
+   differs and nothing else, so whatever a type leaves alone follows the airline.
+
    Any colour can be picked, so each is turned into tones that stay readable:
    a light-mode tone at least as readable on white as the planner's original
    orange (3.8:1), a dark-mode tone at 4.5:1 on the dark surface, an ink for
@@ -119,19 +122,34 @@ const lvAt = (v, lo, hi) => {                      // {x, y, s}: along, down, si
   const n = (k, a, b, d) => +lvNum(v[k], a, b, d).toFixed(3);
   return {x: n("x", lo, 1, 0), y: n("y", lo, 1, 0), s: n("s", 0.5, hi, 1)};
 };
-function liveryOf(st){
-  const raw = (st && st.livery && typeof st.livery === "object") ? st.livery : {};
-  const L = {color: LIVERY_DEFAULT.color, mark: LIVERY_DEFAULT.mark};
-  if(typeof raw.color === "string" && /^#[0-9A-Fa-f]{6}$/.test(raw.color)) L.color = raw.color.toUpperCase();
-  if(typeof raw.color2 === "string" && /^#[0-9A-Fa-f]{6}$/.test(raw.color2)) L.color2 = raw.color2.toUpperCase();
-  if(typeof raw.cabin === "string" && /^#[0-9A-Fa-f]{6}$/.test(raw.cabin)) L.cabin = raw.cabin.toUpperCase();
-  if(LIVERY_SCHEMES.indexOf(raw.scheme) > 0) L.scheme = raw.scheme;
-  if(LIVERY_MARKS.includes(raw.mark)) L.mark = raw.mark;
+const lvIsHex = c => typeof c === "string" && /^#[0-9A-Fa-f]{6}$/.test(c);
+/* What goes on the outside, made safe. For one type, null says plain where the
+   airline is not: no second colour, or a part as the layout has it. The first
+   layout is worth saying there too. */
+function paintClean(raw, oneType){
+  const p = {}, colour = c => lvIsHex(c) ? c.toUpperCase() : oneType && c === null ? null : undefined;
+  if(!raw || typeof raw !== "object") return p;
+  if(lvIsHex(raw.color)) p.color = raw.color.toUpperCase();
+  const two = colour(raw.color2); if(two !== undefined) p.color2 = two;
+  if(LIVERY_SCHEMES.indexOf(raw.scheme) > (oneType ? -1 : 0)) p.scheme = raw.scheme;
+  if(LIVERY_MARKS.includes(raw.mark)) p.mark = raw.mark;
   if(raw.parts && typeof raw.parts === "object"){
-    const p = {};
-    for(const k of LIVERY_PARTS) if(typeof raw.parts[k] === "string" && /^#[0-9A-Fa-f]{6}$/.test(raw.parts[k])) p[k] = raw.parts[k].toUpperCase();
-    if(Object.keys(p).length) L.parts = p;
+    const q = {};
+    for(const k of LIVERY_PARTS){ const c = own(raw.parts, k) ? colour(raw.parts[k]) : undefined; if(c !== undefined) q[k] = c; }
+    if(Object.keys(q).length) p.parts = q;
   }
+  const na = lvAt(raw.nameAt, 0, 2.6), ma = lvAt(raw.markAt, -1, 1.6);
+  if(na) p.nameAt = na;
+  if(ma) p.markAt = ma;
+  return p;
+}
+function liveryOf(st){
+  const raw = (st && st.livery && typeof st.livery === "object") ? st.livery : {}, P = paintClean(raw);
+  const L = {color: P.color || LIVERY_DEFAULT.color, mark: P.mark || LIVERY_DEFAULT.mark};
+  if(P.color2) L.color2 = P.color2;
+  if(lvIsHex(raw.cabin)) L.cabin = raw.cabin.toUpperCase();
+  if(P.scheme) L.scheme = P.scheme;
+  if(P.parts) L.parts = P.parts;
   if(CABIN_LIGHTS.some((x, i) => i && x.id === raw.light)) L.light = raw.light;
   if(raw.lights && typeof raw.lights === "object"){
     const all = {};
@@ -141,13 +159,62 @@ function liveryOf(st){
       if(Object.keys(e).length) all[x.id] = e; }
     if(Object.keys(all).length) L.lights = all;
   }
-  const na = lvAt(raw.nameAt, 0, 2.6), ma = lvAt(raw.markAt, -1, 1.6);
-  if(na) L.nameAt = na;
-  if(ma) L.markAt = ma;
+  if(P.nameAt) L.nameAt = P.nameAt;
+  if(P.markAt) L.markAt = P.markAt;
   if(typeof raw.logo === "string" && raw.logo.length <= LOGO_MAX && LOGO_RE.test(raw.logo)) L.logo = raw.logo;
   if(L.mark === "logo" && !L.logo) L.mark = LIVERY_DEFAULT.mark;
+  // only types the airline has, so paint goes when its type does
+  if(raw.types && typeof raw.types === "object" && st && Array.isArray(st.fleet)){
+    const all = {};
+    for(const f of st.fleet){
+      if(!f || !isTypeCode(f.t) || !own(raw.types, f.t)) continue;
+      const p = paintClean(raw.types[f.t], true); if(p.mark === "logo" && !L.logo) delete p.mark;
+      if(Object.keys(p).length) all[f.t] = p;
+    }
+    if(Object.keys(all).length) L.types = all;
+  }
   return L;
 }
+
+/* -- one type's paint --
+   The airline's livery with what the type changes laid over it. Asked for by
+   every aircraft drawn, so it is worked out once for each livery: a change to
+   the livery is always a new object. */
+function paintOver(L, p){
+  const out = Object.assign({}, L, p); delete out.types;
+  if(p && p.parts){ out.parts = Object.assign({}, L.parts, p.parts);
+    for(const k in out.parts) if(!out.parts[k]) delete out.parts[k];
+    if(!Object.keys(out.parts).length) delete out.parts; }
+  if(!out.color2) delete out.color2;
+  return out;
+}
+let lvMade = {of: null};
+function liveryFor(t){
+  if(lvMade.of !== state.livery || !lvMade.all) lvMade = {of: state.livery, all: liveryOf(state), by: new Map()};
+  const {all, by} = lvMade; if(!by.has(t)) by.set(t, paintOver(all, all.types && own(all.types, t) ? all.types[t] : null));
+  return by.get(t);
+}
+/* The livery after a change to the airline's paint, or to one type's. A type
+   given what the airline has goes back to following it. `null` is plain,
+   `undefined` puts a thing back, and no patch at all puts the whole type back. */
+function liveryWith(t, patch, from){
+  const L = Object.assign({}, from || liveryOf(state)), tidy = o => { for(const k of Object.keys(o)) if(o[k] === undefined || o[k] === null) delete o[k]; return o; };
+  if(!t){ const parts = patch.parts && tidy(Object.assign({}, L.parts, patch.parts));
+    return tidy(Object.assign(L, patch, patch.parts && {parts: Object.keys(parts).length ? parts : undefined})); }
+  const mine = patch ? Object.assign({}, L.types && L.types[t]) : {}, set = (o, k, v, theirs) => {
+    if(v === undefined || JSON.stringify(v) === JSON.stringify(theirs === undefined ? null : theirs)) delete o[k]; else o[k] = v; };
+  for(const k in patch || {}){
+    if(k === "parts"){ mine.parts = Object.assign({}, mine.parts); for(const x in patch.parts) set(mine.parts, x, patch.parts[x], (L.parts || {})[x]); if(!Object.keys(mine.parts).length) delete mine.parts; }
+    else set(mine, k, patch[k], k === "scheme" ? L.scheme || LIVERY_SCHEMES[0] : L[k]);
+  }
+  const all = Object.assign({}, L.types); if(Object.keys(mine).length) all[t] = mine; else delete all[t];
+  L.types = Object.keys(all).length ? all : undefined;
+  return tidy(L);
+}
+/* A painted type's number, for the fins and flight bars that wear its colours.
+   0 is a type in the airline's own. */
+const lvSlot = t => { liveryFor(t); return Object.keys(lvMade.all.types || {}).indexOf(t) + 1; };
+const lvClass = t => { const n = lvSlot(t); return n ? ` lvt${n}` : ""; };
 
 /* -- the fin --
    A swept trapezoid. Marks are centred on its centroid (12.7, 13.6) and sized
@@ -156,6 +223,8 @@ function liveryOf(st){
    wave) are drawn past the fin and clipped to it. A mark takes the second
    colour when there is one, and otherwise an ink that reads on the first. */
 const FIN_PATH = "M4 22 L10 2 L16 2 L21 22 Z";
+// on the page once however many fins wear it, since it is by far the longest thing in a livery
+const logoImage = (src, id) => `<image${id ? ` id="${id}"` : ""} href="${src}" x="5" y="4.5" width="15.5" height="17" preserveAspectRatio="xMidYMid meet"/>`;
 function finMark(L, code){
   const c = "var(--mark, var(--trim, var(--livery-ink)))", ink = "fill:" + c;
   switch(L.mark){
@@ -173,19 +242,19 @@ function finMark(L, code){
                          + `L11.1 14.1 L8.7 12.3 L11.7 12.2 Z" style="${ink}"/>`;
     case "code":    return `<text x="12.7" y="16.1" text-anchor="middle" style="${ink};font:700 7px var(--disp)">`
                          + `${esc(code || "")}</text>`;
-    case "logo":    return L.logo ? `<image href="${L.logo}" x="5" y="4.5" width="15.5" height="17" `
-                         + `preserveAspectRatio="xMidYMid meet"/>` : "";
+    case "logo":    return !L.logo ? "" : state.livery && L.logo === state.livery.logo ? `<use href="#liveryLogo"/>` : logoImage(L.logo);
   }
   return "";
 }
-/* One fin per livery, defined once; everything else points at it. */
-const finUse = (px, title) => `<svg class="fin" width="${px}" height="${px}" viewBox="0 0 24 24"`
-  + (title ? ` role="img" aria-label="${esc(title)}"` : ` aria-hidden="true"`) + `><use href="#liveryFin"/></svg>`;
+/* One fin for the airline and one for each type with paint of its own, defined
+   once; everything else points at them. */
+const finUse = (px, t) => `<svg class="fin${t ? lvClass(t) : ""}" width="${px}" height="${px}" viewBox="0 0 24 24" aria-hidden="true">`
+  + `<use href="#liveryFin${t && lvSlot(t) || ""}"/></svg>`;
 /* A fin drawn whole, for showing marks other than the current one. */
 let lvClipN = 0;
-function finInline(L, code, px){
+function finInline(L, code, px, t){
   const id = "lvc" + (++lvClipN);
-  return `<svg class="fin" width="${px}" height="${px}" viewBox="0 0 24 24" aria-hidden="true">`
+  return `<svg class="fin${t ? lvClass(t) : ""}" width="${px}" height="${px}" viewBox="0 0 24 24" aria-hidden="true">`
     + `<defs><clipPath id="${id}"><path d="${FIN_PATH}"/></clipPath></defs>`
     + `<path d="${FIN_PATH}" style="fill:var(--fin, var(--livery))"/><g clip-path="url(#${id})">${finMark(L, code)}</g></svg>`;
 }
@@ -231,7 +300,7 @@ function sideDims(f){
    fuselage, inside its outline, in body coordinates: crown at 0, belly at D,
    `tf` where the fin meets the crown. The second colour is the trim; without
    one the trim takes the first, so a one-colour livery needs no special case. */
-function paintBody(scheme, two, D, L, Ln, tf, cutX){
+function paintBody(scheme, two, D, L, Ln, tf, cutX, fade){
   const r1 = v => +v.toFixed(1), w = r1(L + 4);
   const line = (y, h, cls) => `<rect x="${r1(Ln * 0.55)}" y="${r1(D * y)}" width="${r1(tf - Ln * 0.55)}" height="${r1(D * h)}" class="${cls}"/>`;
   const belly = `<rect x="-2" y="${r1(D * 0.66)}" width="${w}" height="${r1(D * 0.4)}" class="pl-under" data-part="belly"/>`;
@@ -268,7 +337,7 @@ function paintBody(scheme, two, D, L, Ln, tf, cutX){
     case "keel": return `<rect x="-2" y="${r1(D * 0.6)}" width="${w}" height="${r1(D * 0.45)}" class="pl-keel" data-part="belly"/>`
       + (two ? `<rect x="-2" y="${r1(D * 0.565)}" width="${w}" height="${r1(D * 0.04)}" class="pl-trim"/>` : "");
     // the tail's colour, thinning out toward the wing
-    case "fade": return belly + `<rect x="-2" y="-2" width="${w}" height="${r1(D + 4)}" style="fill:url(#plFade)"/>`;
+    case "fade": return belly + `<rect x="-2" y="-2" width="${w}" height="${r1(D + 4)}" style="fill:url(#${fade})"/>`;
     case "solid": return `<rect x="-2" y="-2" width="${w}" height="${r1(D + 4)}" class="pl-cover" data-part="body"/>`
       + (two ? line(0.5, 0.05, "pl-trim") : "");
   }
@@ -282,11 +351,12 @@ const lvTextEm = s => [...s].reduce((a, ch) => { const n = ch.codePointAt(0);
   return a + (n > 0x2E80 ? 1.05 : n > 0x24F ? 0.75 : /[@%]/.test(ch) ? 0.79 : /[Wm]/.test(ch) ? 0.71 : /[Mw&#]/.test(ch) ? 0.64
     : /[ilIjtf1.,:;'`!| ]/.test(ch) ? 0.31 : /[A-Z0-9]/.test(ch) ? 0.52 : 0.47); }, 0);
 
-/* `opt.scheme` draws a paint layout other than the airline's own, for the picker.
-   `opt.flying` puts the wheels up. */
+/* The type in its own paint, whose colours, fin and fade go with the drawing.
+   `opt.airline` paints it as the airline instead, `opt.livery` in any other
+   livery, and `opt.scheme` in another layout. `opt.flying` puts the wheels up. */
 function liverySideView(f, px, opt){
   const {g, D, rear, regional, cab, Ln, Lt, L} = sideDims(f), num = lvNum;
-  const lv = liveryOf(state), scheme = (opt && opt.scheme) || lv.scheme || "classic", two = !!lv.color2;
+  const lv = (opt && opt.livery) || (opt && opt.airline ? paintOver(liveryOf(state)) : liveryFor(f && f.t)), scheme = (opt && opt.scheme) || lv.scheme || "classic", two = !!lv.color2;
   const solid = scheme === "solid", part = lv.parts || {};
   const dark = part.body ? lvLum(lvRgb(part.body)) < 0.3 : solid;      // lines on the body are light on a dark one
   const r1 = v => +v.toFixed(1), P = (x, y) => `${r1(x)} ${r1(y)}`;
@@ -402,16 +472,21 @@ function liverySideView(f, px, opt){
   const deck = [[.29, .33, .4, .185, .485, .17, .455, .315], [.5, .31, .525, .165, .655, .145, .665, .295], [.705, .29, .695, .14, .79, .135, .84, .275]]
     .map(q => `M${P(nx(q[0]), D * q[1])} L${P(nx(q[2]), D * q[3])} L${P(nx(q[4]), D * q[5])} L${P(nx(q[6]), D * q[7])} Z`).join(" ");
 
-  const id = "lvBody" + (++lvClipN);
+  const n = ++lvClipN, id = "lvBody" + n;
   const top = fy - D * 0.12, vb = `${r1(-D * 0.06)} ${r1(top)} ${r1(L + D * 0.1)} ${r1(ground + D * 0.08 - top)}`;
-  return `<svg class="sideview" viewBox="${vb}" width="${px}" role="img" aria-label="${esc((f && f.t) || "Aircraft")} in your livery">`
-    + `<defs><clipPath id="${id}"><path d="${body}"/></clipPath></defs>`
+  return `<svg class="sideview" viewBox="${vb}" width="${px}" style="${paintVars(lv)}" role="img" aria-label="${esc((f && f.t) || "Aircraft")} in ${opt && opt.livery ? "this" : "your"} livery">`
+    + `<defs><clipPath id="${id}"><path d="${body}"/></clipPath><clipPath id="lvTailClip${n}"><path d="${TAIL_PATH}"/></clipPath>`
+    +   `<symbol id="lvTail${n}" viewBox="0 0 32 24"><path d="${TAIL_PATH}" class="pl-tail"/>`
+    +   `<g clip-path="url(#lvTailClip${n})"><g transform="${tailMark(lv)}">${finMark(lv, state && state.code)}</g><path d="M26.2 1 L21.6 24" class="pl-hinge"/></g>`
+    +   `<path d="${TAIL_PATH}" class="pl-edge" style="fill:none"/></symbol>`
+    +   (scheme === "fade" ? `<linearGradient id="lvFade${n}" x1="0" y1="0" x2="1" y2="0"><stop offset=".42" style="stop-color:var(--paint)" stop-opacity="0"/>`
+        + `<stop offset=".62" style="stop-color:var(--paint)" stop-opacity=".3"/><stop offset=".86" style="stop-color:var(--paint)"/></linearGradient>` : "") + `</defs>`
     + (up ? "" : `<ellipse cx="${r1(L * 0.5)}" cy="${r1(ground)}" rx="${r1(L * 0.47)}" ry="${r1(D * 0.07)}" class="pl-shadow"/>`
       + gear(Ln * 1.1, D * 0.1, D * 0.9) + gear(xm, D * 0.15, D * 0.95))
     + `<path d="${fairing}" class="${scheme === "keel" ? "pl-keel" : solid && part.body ? "pl-cover" : "pl-under"} pl-edge" data-part="belly"/>`          // under the body, so only its bulge shows
-    + `<use href="#liveryTail" x="${r1(fx)}" y="${r1(fy)}" width="${r1(32 * s)}" height="${r1(24 * s)}" data-part="tail" data-unit="${s.toFixed(3)}"/>`
+    + `<use href="#lvTail${n}" x="${r1(fx)}" y="${r1(fy)}" width="${r1(32 * s)}" height="${r1(24 * s)}" data-part="tail" data-unit="${s.toFixed(3)}"/>`
     + `<path d="${body}" class="pl-fuselage" data-part="body"/>`
-    + `<g clip-path="url(#${id})">${paintBody(scheme, two, D, L, Ln, tailFrom, cutX)}`
+    + `<g clip-path="url(#${id})">${paintBody(scheme, two, D, L, Ln, tailFrom, cutX, "lvFade" + n)}`
     +   `<rect x="-2" y="0" width="${r1(L + 4)}" height="${r1(D)}" style="fill:url(#plShade)"/></g>`
     + `<path d="${body}" class="pl-edge" style="fill:none"/>`
     // the name goes over the windows, which then show through it faintly: at this
@@ -424,15 +499,11 @@ function liverySideView(f, px, opt){
     + (rear ? engines : "")
     + `</svg>`;
 }
-/* Put the livery on the page: the tokens, the fin, the header. Called from
-   applyBrand(), so boot, undo, opening a file and starters all get it. */
-function applyLivery(){
-  if(typeof state === "undefined" || !state) return;
-  state.livery = liveryOf(state);
-  const L = state.livery, T = liveryTones(L.color);
-  const light = `--livery:${T.light};--livery-ink:${T.lightInk};--accent:${T.light};--accent-ink:${T.lightInk};--accent-soft:${T.lightSoft}`;
-  const dark  = `--livery:${T.dark};--livery-ink:${T.darkInk};--accent:${T.dark};--accent-ink:${T.darkInk};--accent-soft:${T.darkSoft}`;
-  // html:root outranks the stylesheet's own :root rules wherever this lands.
+/* The colours an aircraft wears, as the stylesheet's paint names. Every one is
+   said, so an aircraft with fewer than the page has does not borrow the page's:
+   `initial` leaves the stylesheet to fall back to what the layout gives. */
+function paintVars(L){
+  const T = liveryTones(L.color);
   // Marks on the paint are white wherever white can be seen, as on real ones.
   // The name on a white body: the first colour, unless it is too pale to read
   // there and the second is not, as on a yellow airline lettered in black.
@@ -440,34 +511,34 @@ function applyLivery(){
   let lettering = T.darkened && L.color2 && lvContrast(lvRgb(L.color2), [255, 255, 255]) >= 3.8 ? L.color2 : T.light;
   // On a painted body, whichever of the airline's colours can be read there.
   if(P.body) lettering = [L.color, L.color2].find(c => c && lvContrast(lvRgb(c), lvRgb(P.body)) >= 2.6) || ink(P.body);
-  let paint = `--paint:${L.color};--paint-ink:${ink(L.color)};--paint-text:${P.name || lettering}` + (L.color2 ? `;--trim:${L.color2}` : "");
-  // Part colours are only written when they are set. Without one the stylesheet
-  // falls back to what the layout gives that part.
-  if(P.body) paint += `;--p-body:${P.body};--body-ink:${ink(P.body)};--p-belly:${lvMix(P.body, "#101820", 0.93)}`;
-  for(const k of ["belly", "engines", "winglets", "name"]) if(P[k]) paint += `;--p-${k}:${P[k]}`;
-  let fin = "", finDark = "";
-  if(P.tail){
-    const t = liveryTones(P.tail);
-    paint += `;--p-tail:${P.tail};--mark:${L.color2 && lvContrast(lvRgb(L.color2), lvRgb(P.tail)) >= 1.5 ? L.color2 : lvContrast(lvRgb(L.color), lvRgb(P.tail)) >= 2 ? L.color : ink(P.tail)}`;
-    fin = `;--fin:${t.light}`; finDark = `;--fin:${t.dark}`;
-  }
-  const css = `html:root{${light}${fin};${paint};--livery-dark:${T.dark};--livery-dark-ink:${T.darkInk}}`
-    + `@media (prefers-color-scheme: dark){html:root:not([data-theme="light"]){${dark}${finDark}}}`
-    + `html:root[data-theme="dark"]{${dark}${finDark}}`;
+  const v = {paint: L.color, "paint-ink": ink(L.color), "paint-text": P.name || lettering, trim: L.color2,
+    "p-body": P.body, "body-ink": P.body && ink(P.body), "p-belly": P.belly || (P.body && lvMix(P.body, "#101820", 0.93)),
+    "p-engines": P.engines, "p-winglets": P.winglets, "p-name": P.name, "p-tail": P.tail,
+    mark: P.tail && (L.color2 && lvContrast(lvRgb(L.color2), lvRgb(P.tail)) >= 1.5 ? L.color2 : lvContrast(lvRgb(L.color), lvRgb(P.tail)) >= 2 ? L.color : ink(P.tail))};
+  return Object.entries(v).map(([k, c]) => `--${k}:${c || "initial"}`).join(";");
+}
+/* Put the livery on the page: the tokens, the fins, the header. Called from
+   applyBrand(), so boot, undo, opening a file and starters all get it. */
+function applyLivery(){
+  if(typeof state === "undefined" || !state) return;
+  state.livery = liveryOf(state);
+  const L = state.livery, types = Object.keys(L.types || {}).map(liveryFor), T = liveryTones(L.color);
+  // The page's colours: tones that read on it, in each theme.
+  const tones = (X, d) => { const t = liveryTones(X.color), p = X.parts && X.parts.tail, k = d ? "dark" : "light";
+    return `--livery:${t[k]};--livery-ink:${t[k + "Ink"]};--fin:${p ? liveryTones(p)[k] : "initial"}`; };
+  const accent = d => { const k = d ? "dark" : "light"; return `;--accent:${T[k]};--accent-ink:${T[k + "Ink"]};--accent-soft:${T[k + "Soft"]}`; };
+  const always = X => { const t = liveryTones(X.color), p = X.parts && X.parts.tail; return `;${paintVars(X)};--livery-dark:${t.dark};--livery-dark-ink:${t.darkInk};--fin-dark:${p ? liveryTones(p).dark : "initial"}`; };
+  const each = d => types.map((X, i) => ` .lvt${i + 1}{${tones(X, d)}${d ? "" : always(X)}}`), night = at => `${at}{${tones(L, 1)}${accent(1)}}` + each(1).map(r => at + r).join("");
+  // html:root outranks the stylesheet's own :root rules wherever this lands.
+  const css = `html:root{${tones(L)}${accent()}${always(L)}}` + each().join("")
+    + `@media (prefers-color-scheme: dark){${night('html:root:not([data-theme="light"])')}}` + night('html:root[data-theme="dark"]');
   let st = document.getElementById("liveryCss");
   if(!st){ st = document.createElement("style"); st.id = "liveryCss"; document.head.appendChild(st); }
   st.textContent = css;
   const sp = document.getElementById("liverySprite");
-  if(sp) sp.innerHTML = `<defs><clipPath id="liveryFinClip"><path d="${FIN_PATH}"/></clipPath>`
-    + `<symbol id="liveryFin" viewBox="0 0 24 24"><path d="${FIN_PATH}" style="fill:var(--fin, var(--livery))"/>`
-    + `<g clip-path="url(#liveryFinClip)">${finMark(L, state.code)}</g></symbol>`
-    + `<clipPath id="liveryTailClip"><path d="${TAIL_PATH}"/></clipPath>`
-    + `<symbol id="liveryTail" viewBox="0 0 32 24"><path d="${TAIL_PATH}" class="pl-tail"/>`
-    + `<g clip-path="url(#liveryTailClip)"><g transform="${tailMark(L)}">${finMark(L, state.code)}</g>`
-    + `<path d="M26.2 1 L21.6 24" class="pl-hinge"/></g>`
-    + `<path d="${TAIL_PATH}" class="pl-edge" style="fill:none"/></symbol>`
-    + `<linearGradient id="plFade" x1="0" y1="0" x2="1" y2="0"><stop offset=".42" style="stop-color:var(--paint)" stop-opacity="0"/>`
-    + `<stop offset=".62" style="stop-color:var(--paint)" stop-opacity=".3"/><stop offset=".86" style="stop-color:var(--paint)"/></linearGradient>`
+  if(sp) sp.innerHTML = `<defs>${L.logo ? logoImage(L.logo, "liveryLogo") : ""}<clipPath id="liveryFinClip"><path d="${FIN_PATH}"/></clipPath>`
+    + [L, ...types].map((X, i) => `<symbol id="liveryFin${i || ""}" viewBox="0 0 24 24"><path d="${FIN_PATH}" style="fill:var(--fin, var(--livery))"/>`
+      + `<g clip-path="url(#liveryFinClip)">${finMark(X, state.code)}</g></symbol>`).join("")
     // light from above, for anything round: the body and the engines
     + `<linearGradient id="plShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/>`
     + `<stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset=".6" stop-color="#0F1A24" stop-opacity="0"/>`

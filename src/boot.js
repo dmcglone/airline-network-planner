@@ -16,6 +16,7 @@ function pageSource(){
   {const e=c.querySelector("#missionCardSuggest"); if(e){ e.innerHTML=""; e.hidden=true; }}
   {const e=c.querySelector("#missionsPanel"); if(e){ e.innerHTML=""; e.hidden=true; }}
   {const e=c.querySelector("#readout"); if(e){ e.innerHTML=""; e.hidden=true; }}
+  {const e=c.querySelector("#designOffer"); if(e){ e.innerHTML=""; e.hidden=true; }}
   // the livery is drawn from state at boot, like everything else above
   {const e=c.querySelector("#liveryCss"); if(e) e.remove();}
   {const e=c.querySelector("#liverySprite"); if(e) e.innerHTML="";}

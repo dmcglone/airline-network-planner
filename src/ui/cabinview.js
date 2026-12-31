@@ -126,14 +126,15 @@ function cvAim(small){
   const box1 = stage.getBoundingClientRect(), full = Math.min(box1.width*Math.min(devicePixelRatio || 1, 2), cvRun.slow ? 480 : CV_WIDEST);
   const w = Math.round(full*(small ? CV_MOVE[cvRun.move] : CV_STILL[cvRun.still])), h = Math.round(w*box1.height/Math.max(1, box1.width));
   if(w < 40 || h < 20) return false;
-  const what = JSON.stringify([f.t, f.F, f.PE, f.Y, f.geom]), look = JSON.stringify([what, lv.color, lv.color2, lv.cabin, lv.light, lv.lights, state.brand, cvAt, w, h, small]);
+  const tips = topPaint(dimsOf(f.t), f.t).tips;            // the winglet outside is the type's
+  const what = JSON.stringify([f.t, f.F, f.PE, f.Y, f.geom]), look = JSON.stringify([what, tips, lv.color, lv.color2, lv.cabin, lv.light, lv.lights, state.brand, cvAt, w, h, small]);
   if(cvRun.sig === look) return true;
   cvRun.sig = look;
   if(cvRun.what !== what){ cvRun.what = what; cvRun.scene = cvScene(f, L); }
   const cam = cvStand(cvRun.scene, cvAt);
   if(cvRun.V && (cvRun.V.w !== w || cvRun.V.h !== h)){ cvDrop(cvRun.V); cvRun.V = null; }
   cvRun.V = cvRun.V || cvView(w, h);
-  cvSheet(); cvLook(cvRun.V, cvRun.scene, cam, cvLit(cvAt.light, cabinLight(lv)), cvColours(lv), lv.color, cvRun.slow, small && !cvRun.slow); cvForget([cvRun.V, cvRun.T]);
+  cvSheet(); cvLook(cvRun.V, cvRun.scene, cam, cvLit(cvAt.light, cabinLight(lv)), cvColours(lv), tips, cvRun.slow, small && !cvRun.slow); cvForget([cvRun.V, cvRun.T]);
   return true;
 }
 /* Time one small pass before drawing a big picture. A machine with no graphics

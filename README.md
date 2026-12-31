@@ -57,7 +57,7 @@ src/
   suggest.js        fix / fill / grow
   seatmap.js        cabin rules: seats, exits, monuments, seat designs
   cabin3d.js        the cabin in 3D (WebGL2, no library): shapes, light, camera
-  livery.js         colours, paint layouts and the aircraft drawn side on
+  livery.js         colours, paint layouts, each type's own paint, and the aircraft drawn side on
   ui/               one file per tab, plus render.js, events.js and what the Map tab draws: netmap.js, airportmap.js
   data/
     airports.json   2,715 airports in the Americas and Europe (tools/airports.py): name, city, lat/lon, UTC offset, country
@@ -122,7 +122,9 @@ only works if nothing about any particular airline is welded into the engine.
 To plan a different airline, edit `src/data/config.json` (start with `brand`,
 whose `livery` sets the starting colours, paint layout and tail mark), `fleet.json` and
 `stations.json`, put its routes in `network.json`, and rebuild. Nothing in
-`src/*.js` needs to change. Players can change the livery in Settings.
+`src/*.js` needs to change. Players can change the livery in Settings. `livery.types`
+paints one aircraft type apart: `{"A321": {"scheme": "dipped"}}` changes the layout
+and leaves the rest following the airline.
 
 The six lighting scenes are `CABIN_LIGHTS` in `src/livery.js`. An airline stores the
 scene it wears and only the colours and brightness it has changed.

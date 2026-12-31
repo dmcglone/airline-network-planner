@@ -103,7 +103,7 @@ function drawRotTimeline(){
         }
       }
       const isShort = short.has(r.id);
-      html += `<div class="tl-row${isShort ? " short" : ""}">`
+      html += `<div class="tl-row${isShort ? " short" : ""}${lvClass(r.t)}">`
         + `<div class="tl-lab"><span class="mono"${isShort ? ` title="You don't own enough ${esc(r.t)} to fly this one"` : ""}>`
         + `${esc(r.id.slice(r.base.length + 1))}</span></div>`
         + `<div class="tl-track">${back}${bars}</div>`

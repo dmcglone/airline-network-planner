@@ -90,7 +90,7 @@ function smSvg(L, f){
   const fTop = cy - (leftH + SM_AISLE + rightH)/2, fBot = cy + (leftH + SM_AISLE + rightH)/2;
   const aisleTop = fTop + rightH, aisleBot = aisleTop + SM_AISLE, aisleMid = (aisleTop + aisleBot)/2;
   const n = ++lvClipN, p = [], defs = [];
-  const lv = liveryOf(state), solid = lv.scheme === "solid";
+  const lv = liveryFor(f.t), solid = lv.scheme === "solid";
   const rear = !!(f.geom && f.geom.engines === "rear");
 
   // --- wings and engines, under the body. The wing is far longer than the
@@ -336,7 +336,7 @@ function smSvg(L, f){
   });
 
   return `<svg class="smplane" data-x0="${r1(x0)}" data-px="${PX}" data-w="${Math.round(W)}" viewBox="0 0 ${Math.round(W)} ${Math.round(H)}" width="100%"`
-    + ` style="max-width:${Math.round(W*1.2)}px" role="img"`
+    + ` style="max-width:${Math.round(W*1.2)}px;${paintVars(lv)}" role="img"`
     + ` aria-label="${esc(f.t)} cabin layout, ${L.placed} seats in `
     + `${L.cabins.filter(c=>c.placed).map(c=>c.placed+" "+CABIN_NAME[c.c]).join(", ")}"><defs>${defs.join("")}</defs>${p.join("")}</svg>`;
 }
@@ -594,6 +594,11 @@ function smRenameRefs(oldT, newT){
   if(state.feed && state.feed[oldT] !== undefined){
     state.feed[newT] = state.feed[oldT]; delete state.feed[oldT];
   }
+  const types = state.livery && state.livery.types;
+  if(types && types[oldT]){
+    const all = Object.assign({}, types, {[newT]: types[oldT]}); delete all[oldT];
+    state.livery = Object.assign({}, state.livery, {types: all});
+  }
   return routes;
 }
 
@@ -607,6 +612,7 @@ function smCommitRename(f){
   const moved = c !== f.t ? smRenameRefs(f.t, c) : 0;
   f.name = (name || "").trim() || c;
   f.t = c; smType = c; smRenaming = false; smRenErr = "";
+  applyLivery();
   return {moved};
 }
 
@@ -805,6 +811,7 @@ function smEvent(t){
     state.fleet.splice(i, 1);
     if(state.roster) delete state.roster[f.t];
     if(state.feed) delete state.feed[f.t];
+    applyLivery();                               // its paint goes with it
     smType = state.fleet[Math.min(i, state.fleet.length-1)].t;
     smRenaming = false;
     save(); rebuild(`removing ${f.t}`);

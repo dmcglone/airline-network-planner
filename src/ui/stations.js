@@ -82,7 +82,7 @@ function drawGateChart(){
       used += p.e - p.s;
       const tip = `Gate ${gateName(ap, g)} · in ${code} ${p.a.fn} from ${p.a.o} at ${hhmm(p.s)} · out ${code} ${p.b.fn} to ${p.b.d} at ${hhmm(p.e)}`
         + ` · ${p.a.t} · ${hrsHM((p.e - p.s) / 60)} on the gate${p.night ? ", overnight" : ""}`;
-      bars += pieces(p.s, p.e).map(([x0, x1]) => `<span class="tl-fl${p.night ? " gt-night" : ""}" style="left:${X(x0)}%;width:${X(x1 - x0)}%"`
+      bars += pieces(p.s, p.e).map(([x0, x1]) => `<span class="tl-fl${p.night ? " gt-night" : ""}${lvClass(p.a.t)}" style="left:${X(x0)}%;width:${X(x1 - x0)}%"`
         + ` title="${esc(tip)}"><span>${esc(p.a.t)}</span></span>`).join("");
     }
     const conc = key(g)[0];

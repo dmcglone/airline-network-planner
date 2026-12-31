@@ -36,7 +36,9 @@ async function gunzipBytes(bytes){
   if(typeof DecompressionStream !== "function") return null;
   const ds = new DecompressionStream("gzip");
   const w = ds.writable.getWriter();
-  w.write(bytes); w.close();
+  // A link cut short fails at both ends. The reader below reports it; these two
+  // say the same thing again, and unheard they were errors on the page.
+  w.write(bytes).catch(() => {}); w.close().catch(() => {});
   return new TextDecoder().decode(await new Response(ds.readable).arrayBuffer());
 }
 
@@ -56,16 +58,20 @@ function shareBase(){
     : "";
 }
 
-/* The link for the network as it stands. */
-async function shareLink(){
-  const json = plainState();
+/* Text to and from the part of a link after its prefix. "z" is gzipped, "r" is
+   raw. Naming the encoding means a browser without CompressionStream can still
+   produce a link the others can read. */
+async function packLink(json){
   const gz = await gzipBytes(json);
-  // "z" is gzipped, "r" is raw. Naming the encoding means a browser without
-  // CompressionStream can still produce a link the others can read.
-  const body = gz ? "z" + b64urlEncode(gz)
-                  : "r" + b64urlEncode(new TextEncoder().encode(json));
-  return shareBase() + SHARE_PREFIX + body;
+  return gz ? "z" + b64urlEncode(gz) : "r" + b64urlEncode(new TextEncoder().encode(json));
 }
+async function unpackLink(body){
+  const bytes = b64urlDecode(body.slice(1));
+  return body[0] === "z" ? await gunzipBytes(bytes) : new TextDecoder().decode(bytes);
+}
+
+/* The link for the network as it stands. */
+async function shareLink(){ return shareBase() + SHARE_PREFIX + await packLink(plainState()); }
 
 /* Read a network out of the current URL, if there is one. Returns the state or
    null; never throws, because a mangled link is a thing that happens and should
@@ -76,9 +82,7 @@ async function stateFromHash(){
   const body = h.slice(SHARE_PREFIX.length);
   if(!body) return null;
   try{
-    const kind = body[0], bytes = b64urlDecode(body.slice(1));
-    const json = kind === "z" ? await gunzipBytes(bytes)
-                              : new TextDecoder().decode(bytes);
+    const json = await unpackLink(body);
     if(!json) return null;
     const st = JSON.parse(json);
     return (st && st.routes && st.fleet) ? st : null;
@@ -120,11 +124,13 @@ function clearLink(){
 function dropStaleLink(){ if(linkShown !== null && plainState() !== linkShown) clearLink(); }
 
 /* ----- opening a link -----
-   Two kinds arrive: a whole airline (#n=) and a score to beat (#beat=, see
-   beat.js). Either replaces what is on screen, and this browser may hold the
-   only copy of the visitor's own airline. Opening a link used to save straight
-   over it. Now anything saved here is set aside first, the way Play does it, and
-   a band offers the way back. Resolves to true when a link was dealt with. */
+   Three kinds arrive: a whole airline (#n=), a score to beat (#beat=, see
+   beat.js) and a paint design (#paint=, see design.js). A design only makes an
+   offer, so it never counts as an airline opened. The other two replace what is
+   on screen, and this browser may hold the only copy of the visitor's own
+   airline. Opening a link used to save straight over it. Now anything saved here
+   is set aside first, the way Play does it, and a band offers the way back.
+   Resolves to true when a link was dealt with. */
 const savedHere = () => { try{ return localStorage.getItem(KEY); }catch(e){ return null; } };
 
 /* Set the airline on screen aside before a link replaces it. False when it had
@@ -141,6 +147,11 @@ async function openLink(){
     clearLink();
     if(!target){ toast("That score to beat could not be read"); return false; }
     return openBeat(target);
+  }
+  const design = await designFromHash();
+  if(design !== undefined){
+    if(design) offerDesign(design); else { clearLink(); toast("That design could not be read"); }
+    return false;
   }
   const shared = await stateFromHash();
   if(!shared) return false;

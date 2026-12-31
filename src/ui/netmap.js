@@ -145,7 +145,7 @@ const NET_BODY = "M0 -.5C.035 -.5 .062 -.46 .062 -.4L.062 .1L.052 .32L.012 .5L-.
 const NET_LATE = "#E8321C";
 function planeArt(t, px, look, dpr){
   const key = t + px + look; let a = NET.art.get(key); if(a) return a;
-  const d = dimsOf(t), C = topPaint(d), tail = px*1.1, s = Math.ceil((px*1.3 + tail)*dpr), c = el("canvas"); c.width = Math.ceil(px*1.3*dpr); c.height = s;
+  const d = dimsOf(t), C = topPaint(d, t), tail = px*1.1, s = Math.ceil((px*1.3 + tail)*dpr), c = el("canvas"); c.width = Math.ceil(px*1.3*dpr); c.height = s;
   const g = c.getContext("2d"); g.translate(c.width/2, px*.65*dpr);
   // the air behind it
   const f = g.createLinearGradient(0, px*.4*dpr, 0, (px*.4 + tail)*dpr); f.addColorStop(0, "rgba(255,255,255,.42)"); f.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = f; for(const e of [-1, 1]) g.fillRect((e*px*.07 - .45)*dpr, px*.3*dpr, .9*dpr, tail*dpr);
@@ -204,7 +204,7 @@ function paintFlights(g, F, now, D, dpr){
     g.lineCap = "round"; g.strokeStyle = "rgba(18,30,40,.5)"; g.lineWidth = 4.5; line(0, 1, []); g.strokeStyle = "#FFD24A"; g.lineWidth = 2.2; if(fr < 1) line(fr, 1, [2, 6]); if(fr > 0) line(0, fr, []);
   }
   if(D) list.sort((a, b) => a.late - b.late);                   // the latest on top
-  const sig = JSON.stringify([topPaint(dimsOf((state.fleet[0] || {}).t)), dpr]); if(NET.artOf !== sig || NET.art.size > 160){ NET.artOf = sig; NET.art.clear(); }      // repainted
+  const sig = [dpr, ...Object.values(len)].join(); if(NET.artOf !== state.livery || NET.artAt !== sig || NET.art.size > 160){ NET.artOf = state.livery; NET.artAt = sig; NET.art.clear(); }      // repainted: a livery that changes is a new object
   const all = []; for(const a of list){ const [x, y] = at(a.p); if(x < -40 || y < -40 || x > F.w + 40 || y > F.h + 40) continue; const [u, v] = at(a.q), px = Math.round(top*(len[a.f.t] || most)/most*(a === up ? 1.35 : 1)*2)/2; all.push([a, x, y, Math.atan2(v - y, u - x) + Math.PI/2, px]); }
   g.fillStyle = "rgba(12,20,28,.2)"; const shade = NET.shade || (NET.shade = new Path2D(PLANE_TOP));
   for(const [, x, y, h, px] of all){ g.save(); g.translate(x + px*.16, y + px*.24); g.rotate(h); g.scale(px, px); g.fill(shade); g.restore(); }

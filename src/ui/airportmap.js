@@ -143,10 +143,10 @@ function paintBuildings(g, Y, z){
 
 /* ----- an aircraft from above -----
    Metres, nose along +x, the middle of the aircraft at 0. The paint follows the
-   airline's layout the way the side view does: where the tail's colour meets the
+   type's layout the way the side view does: where the tail's colour meets the
    body along the crown, and how far forward it reaches down the sides. */
-function topPaint(d){
-  const lv = liveryOf(state), P = lv.parts || {}, k = lv.scheme || "classic", two = lv.color2, m = 0.0254, s = d.side, solid = k === "solid";
+function topPaint(d, t){
+  const lv = liveryFor(t), P = lv.parts || {}, k = lv.scheme || "classic", two = lv.color2, m = 0.0254, s = d.side, solid = k === "solid";
   let cut = null;
   if(s){ const fin = s.D*(s.rear ? 1.55 : s.regional ? 1.9 : 1.5)/23, tf = s.L - s.D*(s.rear ? 0.45 : 0.5) - 25.4*fin + s.D*0.2, x = s.rear ? s.Ln + s.cab*0.84 : s.L*0.57;
     const c = {sweep: [tf - 0.32*s.D, 1.4], dipped: [tf, 1.5], split: [x, 0.37], retro: [tf - 0.3*s.D, 0.9], ribbon: [tf - 0.2*s.D, 1.2], keel: null, solid: null, fade: null}[k];
@@ -239,7 +239,7 @@ function paintAirport(dt){
   const g = c.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.drawImage(APV.land, 0, 0); view(g);
   // shadows of the buildings, then everything that moves
   if(z > 0.2){ g.save(); g.fillStyle = g.strokeStyle = `rgba(16,22,34,${dark})`; g.translate(sh[0]*10, sh[1]*10); g.fill(P.tm); g.fill(P.hg); g.translate(-sh[0]*5, -sh[1]*5); if(z > 0.5){ g.lineWidth = 3; g.stroke(P.jb); } g.restore(); }
-  const vis = all.filter(v => seen(v.q)), C = {}, paint = p => C[p.a.t] || (C[p.a.t] = topPaint(p.d)), shade = v => { const a = 3.4 + v.q.z; g.save(); g.translate(v.q.x + sh[0]*a, v.q.y + sh[1]*a); g.rotate(v.q.h); g.fillStyle = `rgba(16,22,34,${dark*(v.q.z ? 0.6 : 1.1)})`; g.fill(topShape(v.p.d).all); g.restore(); };
+  const vis = all.filter(v => seen(v.q)), C = {}, paint = p => C[p.a.t] || (C[p.a.t] = topPaint(p.d, p.a.t)), shade = v => { const a = 3.4 + v.q.z; g.save(); g.translate(v.q.x + sh[0]*a, v.q.y + sh[1]*a); g.rotate(v.q.h); g.fillStyle = `rgba(16,22,34,${dark*(v.q.z ? 0.6 : 1.1)})`; g.fill(topShape(v.p.d).all); g.restore(); };
   if(z > 0.3) for(const v of vis) if(!v.q.z) shade(v);
   if(z > 0.8) for(const v of vis) if(v.q.st === "gate" || v.q.st === "push") paintCrew(g, v.p, v.q, v.t, sh);
   for(const v of vis) if(!v.q.z) paintPlane(g, v.p.d, v.q, paint(v.p), z);

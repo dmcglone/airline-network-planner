@@ -53,7 +53,9 @@ function gettingStartedHTML(){
     + `first, with a button on the Network tab to go back to it. `
     + `Undo goes back twenty-five steps.</p>`
     + `<p class="note"><b>Making it yours.</b> Settings has the paint: a layout, two colours, and a colour `
-    + `for any one part. Drag the name and the tail mark where you want them. On Fleet, drag the grips on the `
+    + `for any one part. Drag the name and the tail mark where you want them. Pick an aircraft type above `
+    + `the picture to paint it apart from the rest. Share this design copies a link with the paint `
+    + `and nothing else about your airline. On Fleet, drag the grips on the `
     + `seatmap to trade one cabin for another, pick the seats, set the cabin lighting, and click a seat to `
     + `sit in it. On the Map, `
     + `tap an aircraft in flight for who is on board and what the flight earns.</p>`
@@ -412,7 +414,16 @@ const MODEL_SECTIONS = [
          something, like red for a problem, stay as they are.`,
         `The second colour is trim: the lines on the aircraft and the mark on the
          tail. One part can have a colour of its own, and keeps it when you change
-         the layout.`]
+         the layout.`,
+        `An aircraft type can have its own paint. It keeps what you changed on it
+         and takes everything else from the airline, so a new airline colour still
+         reaches the parts you left alone. The type's paint shows on the map, at
+         the gates, on the Board and in the flight bars. The logo and the cabin
+         are the same on every type.`,
+        `A link from Share this design shows somebody your paint on their own
+         aircraft and asks before putting it on. Their airline's name, routes,
+         seats and cabin lighting stay as they were. Paint for a type they do not
+         fly is left out.`]
   },
   {
     h: "How to read a number",
