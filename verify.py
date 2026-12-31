@@ -426,6 +426,11 @@ SCENES = """() => { const bad = [], room = new Map(); let n = 0;
 TINT = """() => { cvShow(cvRun.V); const c = document.createElement('canvas'); c.width = 48; c.height = 27; const x = c.getContext('2d'); x.drawImage(CV.canvas, 0, 0, 48, 27);
     const d = x.getImageData(0, 0, 48, 27).data, t = [0, 0, 0]; for(let i = 0; i < d.length; i++) if(i % 4 < 3) t[i % 4] += d[i]/1296; return t.map(Math.round); }"""
 
+# How many passes the page has sent that the machine has not drawn yet, at worst.
+AHEAD = """() => { const real = cvPass; let open = []; window.cvAhead = 0;
+    cvPass = V => { real(V); const g = CV.gl; open.push(g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0));
+      open = open.filter(f => g.getSyncParameter(f, g.SYNC_STATUS) === g.UNSIGNALED); window.cvAhead = Math.max(window.cvAhead, open.length); }; }"""
+
 def check_cabin(p, page_url):
     """The cabin: dragged, reseated, lit, and drawn in 3D.
 
@@ -456,7 +461,7 @@ def check_cabin(p, page_url):
         if not sp.evaluate("()=>!!document.createElement('canvas').getContext('webgl2')"):
             out.append(("cabin picture", True, "NOT CHECKED: this browser has no WebGL2 at all"))
         else:
-            sp.evaluate("()=>$('#cvHost').scrollIntoView({block:'start'})"); sp.click("[data-cv='draw']")
+            sp.evaluate("()=>$('#cvHost').scrollIntoView({block:'start'})"); sp.evaluate(AHEAD); sp.click("[data-cv='draw']")
             sp.wait_for_selector(".cv-stage.ready", timeout=45000)
             tone = """() => { cvShow(cvRun.V); const c = document.createElement('canvas'); c.width = 48; c.height = 27; const x = c.getContext('2d'); x.drawImage(CV.canvas, 0, 0, 48, 27);
               const d = x.getImageData(0, 0, 48, 27).data, v = []; for(let i = 0; i < d.length; i += 4) v.push(d[i] + d[i+1] + d[i+2]); v.sort((m, n) => m - n);
@@ -474,7 +479,12 @@ def check_cabin(p, page_url):
             sp.click("[data-cvmood='night']"); settled(); night = sp.evaluate(TINT)
             sp.locator("[data-cvlit='wall']").fill("#00ff00"); sp.locator("[data-cvlit='level']").fill("90"); mine = lit()
             sp.wait_for_function("()=>cvRun.V.light.wash[1] > cvRun.V.light.wash[2] && cvRun.V.n >= 8", timeout=20000); green = sp.evaluate(TINT)
-            sp.evaluate("()=>doUndo()"); ready(); back1 = lit(); sp.evaluate("()=>doRedo()"); ready(); now = sp.evaluate(CABIN); sp.reload(); ready(); kept = lit()
+            sp.evaluate("()=>doUndo()"); ready(); back1 = lit(); sp.evaluate("()=>doRedo()"); ready(); now = sp.evaluate(CABIN)
+            # Sixteen is a batch of passes and one seat picture. Until 30 Dec 2026 the
+            # page sent them all at once, and this reload took 13 seconds.
+            ahead = sp.evaluate("()=>window.cvAhead")
+            out.append(("cabin keeps up", 0 < ahead <= 16, f"never more than {ahead} passes ahead of the drawing" if 0 < ahead <= 16 else f"{ahead} passes sent before they were drawn"))
+            sp.reload(); ready(); kept = lit()
             blue = lambda t: t[2] / max(1, t[0]); want = ["night", {"night": {"wall": "#00FF00", "level": 90}}]
             good = blue(night) > 1.3 * blue(day) and green[1] / max(1, green[2]) > 1.2 * night[1] / max(1, night[2]) and mine == kept == want \
                 and back1 == ["night", {"night": {"wall": "#00FF00"}}] and now["rev"] == was["rev"] and now["days"] == was["days"]

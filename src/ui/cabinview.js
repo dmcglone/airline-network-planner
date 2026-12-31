@@ -8,7 +8,7 @@
    screens, their colour and the cabin lighting are part of it, and are. */
 
 let cvAt = {cabin:"", seat:"", fwd:false, light:"day", yaw:0, tilt:0};     // where you are
-let cvRun = {V:null, sig:"", thumbs:new Map(), queue:[], raf:0, seen:false, slow:false, k:2, lag:0, last:0, save:false, moving:0, watch:null};
+let cvRun = {V:null, sig:"", thumbs:new Map(), queue:[], raf:0, seen:false, slow:false, k:2, lag:0, last:0, save:false, moving:0, watch:null, sent:null};
 
 const CV_CLOTHS = [["Slate", CABIN_CLOTH], ["Charcoal", "#3B3F45"], ["Navy", "#1E3357"], ["Teal", "#1D5C60"], ["Forest", "#2E4A3A"],
   ["Oxblood", "#5E2A30"], ["Stone", "#8B8F94"], ["Sand", "#B8A68C"]];
@@ -151,11 +151,22 @@ function cvSheet(){
 }
 
 function cvWake(){ if(!cvRun.raf) cvRun.raf = requestAnimationFrame(cvFrame); }
+/* Sending a pass is quick however long it takes to draw, so a slow machine is
+   asked whether it has drawn the last ones before it is sent any more. Without
+   this 20 seconds of drawing could be queued behind a picture that said it was
+   finished, and leaving or reloading the page waited for all of it. */
+function cvSent(){ if(!cvRun.slow || !CV) return; const gl = CV.gl; cvRun.sent = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
+function cvBusy(){
+  if(!cvRun.sent || !CV) return false; const gl = CV.gl;
+  if(gl.getSyncParameter(cvRun.sent, gl.SYNC_STATUS) === gl.UNSIGNALED) return true;
+  gl.deleteSync(cvRun.sent); cvRun.sent = null; return false;
+}
 /* One frame's work: a few more passes on the picture, then the small ones. The
    number of passes follows what the machine manages. */
 function cvFrame(now){
   cvRun.raf = 0;
   const stage = $("#cvHost .cv-stage"); if(!stage || !cvRun.seen || !stage.offsetParent || document.hidden){ cvRun.last = 0; return; }
+  if(cvBusy()) return cvWake();
   const moving = now - cvRun.moving < 160;
   if(!cvAim(moving) || !CV) return;
   const V = cvRun.V, gap = cvRun.last ? now - cvRun.last : 0, full = cvRun.slow ? 16 : CV_PASSES;
@@ -166,6 +177,7 @@ function cvFrame(now){
     // the first eight go together, because they are the least that looks right
     const k = V.n ? cvRun.k : cvRun.slow ? 4 : 8; for(let i = 0; i < k && V.n < full; i++) cvPass(V);
     if(V.n >= 8) cvShow(V);
+    cvSent();
   } else if(!stage.classList.contains("ready")) cvShow(V);       // the panel was redrawn round a finished picture
   if(V.n >= 8) stage.classList.add("ready");
   if(V.n >= full && !moving && cvRun.save){ cvRun.save = false; cvShow(V); cvSave(); }
@@ -187,7 +199,7 @@ function cvThumbs(go){
   return true;
 }
 /* The card was taken away, by the browser or a sleeping laptop. Start afresh. */
-function cvLost(){ Object.assign(cvRun, {V:null, sig:"", what:"", raf:0, last:0}); setTimeout(cvWake, 400); }
+function cvLost(){ Object.assign(cvRun, {V:null, sig:"", what:"", raf:0, last:0, sent:null}); setTimeout(cvWake, 400); }
 
 function cvSave(){
   const f = cvRun.f, name = `${String(state.brand || "airline").trim()} ${f.t} ${cvAt.seat || CABIN_NAME[cvAt.cabin]}`;
