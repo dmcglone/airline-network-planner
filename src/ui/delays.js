@@ -140,7 +140,7 @@ function delaysEvent(b){
   if(!b || !b.dataset) return false;
   if(b.dataset.storm){
     const w = b.dataset.storm;
-    if(w === "on") STORM = Object.assign({}, stormPick);
+    if(w === "on"){ STORM = Object.assign({}, stormPick); logFirsts({storm: STORM.at}); }
     if(w === "off") STORM = null;
     if(w === "map" || w === "again") playStorm();
     else if(w === "pick"){ goTab("delays"); const p = $("#stormPanel"); if(p) p.scrollIntoView({block: "center"}); }

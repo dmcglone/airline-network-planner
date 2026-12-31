@@ -658,6 +658,86 @@ def check_route_card(b, page_url):
     sp.close(); return out
 
 
+def check_logbook(b, page_url):
+    """Every first can be earned by an edit, nothing earns one for free, and the
+    book is kept, whatever is found in the browser's storage."""
+    out = []; ctx = b.new_context(viewport={"width":1400,"height":1000}); sp = ctx.new_page(); sp.set_default_timeout(15000); errs = []; sp.on("pageerror", lambda e: errs.append(str(e))); sp.on("dialog", lambda d: d.accept())
+    ready = "()=>typeof demandSettled !== 'undefined' && demandSettled && $('#kpis').getAttribute('aria-busy') !== 'true' && !!econReady()"
+    def say(name, good, fine, bad): out.append((name, bool(good), fine if good else json.dumps(bad)[:400]))
+    def settle(): sp.wait_for_timeout(180); sp.wait_for_function(ready); sp.wait_for_function("()=>!FE || FE.m === M")
+    def book(): return sp.evaluate("()=>Object.keys(firstsLog())")
+    def open_(i): sp.evaluate("i=>{ startAirline(i); dismissHint(true); }", i); settle()
+    add = "([o, d, t]) => { applyAddRoute(state.routes, {o, d, t, n: 1, w: 7, red: false}); rebuild('add'); }"
+    try:
+        sp.goto(page_url); sp.wait_for_function(ready)
+        # nothing for opening airlines, for Undo and Redo across them, or for the lighting
+        for i in ("hub", "ptp", "__example"): open_(i)
+        sp.evaluate("()=>{ doUndo(); doUndo(); doRedo(); doRedo(); }"); settle()
+        sp.evaluate("()=>setLivery({light: 'x', lights: {day: {bright: 1}}}, 'lighting')"); settle()
+        free = book(); day = "()=>JSON.stringify([M.totals, M.flights.map(f => [f.fn, f.o, f.d, f.t, f.dep, f.line])])"
+        # what each edit must earn, on the airline it is made on
+        got = {}; seen = set(); wrong = []
+        def earns(want, js, arg=None):
+            sp.evaluate(js, arg) if js else None; settle(); now = set(book()); new = now - seen; seen.update(now)
+            if want not in new: wrong.append([want, sorted(new)])
+            got[want] = sorted(new)
+        earns("paint", "()=>setLivery({color: '#1F7A5C'}, 'colour')")
+        slip = sp.evaluate("()=>[$('#stampSlip').hidden, $('#stampSlip').innerText.replace(/\\s+/g, ' '), document.querySelectorAll('#stampSlip .stamp').length]")
+        sp.evaluate("()=>goTab('delays')"); sp.click("[data-storm='on']"); earns("storm", None); sp.click("[data-storm='off']")
+        sp.click("[data-buffer='10']"); earns("time", None)
+        earns("feed", "()=>{ changeRoute(state.routes, 'PIT', 'BOS', {A320: 1}); rebuild('try'); }")
+        earns("red", "()=>{ const r = state.routes.find(r => !r.red && pairKey(r.o, r.d) === pairKey('LAS', 'EWR')); r.red = 1; commitNow('red-eye'); }")
+        earns("hub", "()=>{ ROLE.DEN = 'Hub'; state.roles = Object.assign({}, ROLE); rebuild('DEN role change'); }")
+        open_("hub")
+        earns("size", "()=>{ changeRoute(state.routes, 'DEN', 'MSY', {E175: -1, A320: 1}); rebuild('try'); }")
+        earns("cut", "()=>cutMarket('DEN', 'JFK')")
+        earns("feeder", add, ["DEN", "EGE", "E175"])
+        sp.evaluate("()=>goTab('fleet')"); earns("cabin", "()=>{ const f = state.fleet[0]; f.Y = +f.Y - 6; rebuild(); }")
+        earns("base", "()=>{ STA = STA.concat(['MSY']); ROLE.MSY = 'P2P'; state.stations = STA.slice(); state.roles = Object.assign({}, ROLE); rebuild('adding MSY'); }")
+        open_("ptp"); early = book()
+        # short of aircraft: not cleared by Undo, nor by owning more, but by flying less
+        # (painted first, because paint rebuilds nothing and leaves its note open for the Undo after it)
+        short = []; own = "n=>{ state.roster.A320 += n; commitNow('fleet owned'); }"; isShort = "()=>M.fleet.some(f => f.short)"
+        sp.evaluate("()=>{ applyAddRoute(state.routes, {o: 'LAS', d: 'SEA', t: 'A320', n: 9, w: 7, red: false}); rebuild('add'); }"); settle(); short.append(sp.evaluate(isShort))
+        sp.evaluate("()=>{ setLivery({color: '#27468A'}, 'colour'); doUndo(); doUndo(); }"); settle(); short.append(not sp.evaluate(isShort)); sp.evaluate("()=>doRedo()"); settle(); undone = "fit" not in book()
+        sp.evaluate(own, 40); settle(); short.append(not sp.evaluate(isShort)); bought = "fit" not in book(); sp.evaluate(own, -40); settle(); short.append(sp.evaluate(isShort))
+        earns("fit", "()=>cutMarket('LAS', 'SEA')")
+        sp.evaluate("()=>{ state.fleet.push(Object.assign({}, state.fleet[0], {t: 'NEW9'})); rebuild('adding NEW9'); }"); settle(); parked = "type" not in book()      # owned is not flown
+        earns("type", "()=>{ changeRoute(state.routes, 'LAS', 'SAN', {A320: -1, NEW9: 1}); rebuild('try'); }")
+        open_("__empty"); empty = "none" not in book()
+        at = sp.evaluate("()=>STA[0]")
+        for d in ("LAX", "OAK", "SEA", "PDX", "ABQ", "DEN", "SAN", "SLC", "DFW"): sp.evaluate(add, [at, d, "A320"]); settle()
+        nine = "none" not in book(); earns("none", add, [at, "ORD", "A320"])
+        earns("abroad", add, [at, "YVR", "A320"])
+        all_ = sp.evaluate("()=>FIRSTS.map(f => f.id)"); rest = sorted(set(all_) - set(book()))
+        say("firsts", not wrong and not rest and len(all_) == 16, f"each of the {len(all_)} is earned by an edit that does it", {"wrong": wrong, "never": rest})
+        say("firsts, not for free", not free and undone and bought and all(short) and parked and empty and nine and "type" not in early, "none for opening an airline, for Undo, for buying aircraft, for a type that stays parked or at nine routes", {"free": free, "undone": undone, "bought": bought, "short": short, "parked": parked, "empty": empty, "nine": nine})
+        # the slip, the book, and the way to Help; the day itself is as it was
+        was = sp.evaluate(day); log = sp.evaluate("()=>localStorage.getItem(FIRST_KEY)")
+        sp.click("#kpis [data-missions]"); sp.click("#missionsPanel [data-missions='log']")
+        shown = sp.evaluate("()=>[document.querySelectorAll('.lb-book li').length, document.querySelectorAll('.lb-book li .stamp:not(.none)').length, document.querySelectorAll('.lb-book .sronly').length, document.activeElement.textContent, new Set([...document.querySelectorAll('.lb-book [id]')].map(e => e.id)).size === document.querySelectorAll('.lb-book [id]').length]")
+        spill = sp.evaluate("""()=>[...document.querySelectorAll('.lb-book .stamp:not(.none)')].flatMap(s => { const o = s.querySelector('.so').getBBox(); return [...s.querySelectorAll('text')].filter(t => { const b = t.getBBox(); return b.x < o.x || b.x + b.width > o.x + o.width || b.y < o.y - 1 || b.y + b.height > o.y + o.height + 3; }).map(t => t.textContent); })""")
+        sp.click(".lb-book + .toolbar button"); sp.click("#kpis [data-missions]"); sp.click("#missionsPanel [data-missions='log']"); sp.click("[data-explain='logbook']")
+        helped = sp.evaluate("()=>$('#missionsPanel').innerHTML === '' && document.activeElement.id === 'explain-logbook'")
+        say("logbook", slip[0] is False and "Your paint" in slip[1] and slip[2] == 1 and shown == [16, 16, 16, "Logbook", True] and not spill and helped and sp.evaluate(day) == was, "a stamp each, in its outline, announced as it is earned, and the day is untouched", [slip, shown, spill, helped])
+        # kept over a reload; what storage holds is only ever words; a phone
+        sp.reload(); sp.wait_for_function(ready); kept = sp.evaluate("()=>localStorage.getItem(FIRST_KEY)") == log and len(book()) == 16
+        bad = '<img src=x onerror="window.__p=1">'
+        sp.evaluate("([k, b])=>localStorage.setItem(k, JSON.stringify({route: {at: '2026-12-01', on: b, what: b + 'W'.repeat(5000)}, red: {at: b, on: 'x', what: 'x'}, size: 5, cut: null, nope: {at: '2026-12-01', on: '', what: ''}}))", [sp.evaluate("()=>FIRST_KEY"), bad])
+        sp.set_viewport_size({"width": 375, "height": 740}); sp.reload(); sp.wait_for_function(ready); sp.evaluate("()=>{ missionsLog = missionsOpen = true; drawMissionsPanel(); showStamps(FIRSTS.filter(f => f.id === 'route')); }"); sp.wait_for_timeout(300)
+        safe = sp.evaluate("()=>[!window.__p, !document.querySelector('.lb-book img, .lb-slip img'), Object.keys(firstsLog()).join(), document.documentElement.scrollWidth - innerWidth, $('#missionsPanel').scrollWidth - $('#missionsPanel').clientWidth]")
+        broken = []
+        for v in ("[1", "7", "null", '"x"', "[]"):
+            broken.append(sp.evaluate("v=>{ localStorage.setItem(FIRST_KEY, v); drawMissionsPanel(); return Object.keys(firstsLog()).length; }", v))
+        # a browser that stores nothing still keeps it for the visit
+        full = sp.evaluate("()=>{ localStorage.removeItem(FIRST_KEY); const set = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }; try { logFirsts({storm: 'ORD'}); } finally { Storage.prototype.setItem = set; } return Object.keys(firstsLog()).join(); }")
+        say("logbook, kept", kept and safe[:3] == [True, True, "route"] and safe[3] <= 0 and safe[4] <= 0 and broken == [0]*5 and full == "storm", "survives a reload, a full or tampered store, and a phone", [kept, safe, broken, full])
+    except Exception as e:
+        out.append(("logbook", False, "threw: " + str(e).splitlines()[0][:200]))
+    if errs: out.append(("page errors", False, str(errs[:2])))
+    ctx.close(); return out
+
+
 # A visitor's own airline, unlike anything a link brings: a name and 12 routes.
 OWN = """() => { startAirline('__example'); state.brand = 'Own Air'; delete state.origin;
     state.routes = state.routes.slice(0, 12); swapNetwork(() => {}, 'mine'); return JSON.stringify(state.routes); }"""
@@ -1249,6 +1329,7 @@ def main():
         network_report = check_network_map(b, page_url)
         drawings_report = check_drawings(b, page_url) + check_flight(b, page_url) + check_cabin(p, page_url)
         route_report = check_route_card(b, page_url)
+        logbook_report = check_logbook(b, page_url)
         b.close()
     srv.shutdown()
 
@@ -1290,6 +1371,11 @@ def main():
         ok &= good
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
 
+    print("\nthe logbook (every first earned by an edit, none for free):")
+    for name, good, note in logbook_report:
+        ok &= good
+        print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
+
     print("\ndelays (read off the schedule, and flown again in Python):")
     for name, good, note in delays_report:
         ok &= good
@@ -1318,7 +1404,7 @@ def main():
     if errs:
         ok = False
         print("\npage errors:", errs[:5])
-    reports = [retimed_report, starter_report, help_report, shared_report, links_report, delays_report, storm_report, airport_report, network_report, drawings_report, route_report]
+    reports = [retimed_report, starter_report, help_report, shared_report, links_report, delays_report, storm_report, airport_report, network_report, drawings_report, route_report, logbook_report]
     on_github([(k, f"expected {want}, got {got.get(k)}") for k, want in EXPECT.items() if got.get(k) != want]
               + [(c, f"must be 0, got {checks.get(c)}") for c in CHECKS if checks.get(c) != 0]
               + [(name, note) for report in reports for name, good, note in report if not good]

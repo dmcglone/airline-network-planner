@@ -12,7 +12,7 @@
    Every one of the ten checks has to pass before any star counts. A network that
    breaks a rule has not been planned, whatever it earns. */
 
-const MISSION_KEY = "anp-missions";      // the logbook: each mission's best result, this browser only
+const MISSION_KEY = "anp-missions";      // each mission's best result, this browser only
 
 function missionOf(id){
   const s = (typeof STARTERS !== "undefined" ? STARTERS : []).find(x => x.id === id);
@@ -78,10 +78,9 @@ function missionScore(m, E, mission){
   return {checksOk, results, stars: checksOk ? results.filter(r => r.met).length : 0};
 }
 
-/* The logbook: each mission's best result, as {stars, at, values}, with the date
-   it was flown and the value of each objective then. A record from before the
-   logbook is the star count alone, and gets its figures the next time the
-   mission is played. Storage can hold anything, and these figures go into
+/* Each mission's best result, as {stars, at, values}, with the date it was flown
+   and the value of each objective then. An early record is the star count alone,
+   and gets its figures the next time the mission is played. Storage can hold anything, and these figures go into
    markup, so a record is read back as numbers and a date or not at all. */
 function missionLogAll(){
   try { const all = JSON.parse(localStorage.getItem(MISSION_KEY) || "{}");
@@ -111,15 +110,14 @@ function missionRecord(id, S){
   const better = !old || S.stars > old.stars || (S.stars === old.stars
     && (!old.values || old.start !== start || (o.kind === "aircraftMax" ? values[0] < old.values[0] : values[0] > old.values[0])));
   if(!better) return false;
-  const d = new Date(), p = n => String(n).padStart(2, "0");
   try {
     const all = missionLogAll();
-    all[id] = {stars: S.stars, at: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, values, start};
+    all[id] = {stars: S.stars, at: todayISO(), values, start};
     localStorage.setItem(MISSION_KEY, JSON.stringify(all));
     return true;
   } catch(e){ return false; }
 }
-/* An objective's value in a few words, for the logbook line. */
+/* An objective's value in a few words, for the line under your best. */
 function objectiveShort(o, v){
   const n = fmt(Math.round(v));
   switch(o.kind){
@@ -131,6 +129,7 @@ function objectiveShort(o, v){
   }
   return n;
 }
+const todayISO = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const logDay = at => { const [y, m, d] = at.split("-").map(Number);
   return `${d} ${"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[m - 1] || ""} ${y}`; };
 /* "+$754k/day · 15 routes · 18 aircraft", or "" for a record without figures. */
@@ -194,7 +193,7 @@ function drawMission(){
    mission to another keeps the same airline aside. Opening a link does the same
    (share.js). `state.guest` marks the airline open as a visitor while yours is
    aside; without it, a copy left behind by another tab would pass for yours. */
-let missionsOpen = false;
+let missionsOpen = false, missionsLog = false;      // missionsLog: the panel is on the logbook (logbook.js)
 const OWN_KEY = "anp-own";               // your airline, set aside while a practice airline is open
 /* The airline set aside, or null. Read back through adoptState(), which checks
    it like a file; the name goes into markup, so only a string is used. */
@@ -277,16 +276,24 @@ function missionStars(){
    this build is already counted. */
 function missionsKpi(){
   if(!allMissions().length) return "";
-  const [n, of] = missionStars(), on = activeMission();
-  return `<button class="kpi clickable missions-kpi" data-missions="open" title="A small airline, three objectives, a star for each">`
+  const [n, of] = missionStars(), on = activeMission(), firsts = firstsCount();
+  return `<button class="kpi clickable missions-kpi" data-missions="open" title="Missions, and your logbook of firsts">`
     + `<span class="k">Missions</span><span class="v"><span class="mk-star" aria-hidden="true">★</span>${fmt(n)}`
     + `<small>of ${fmt(of)} stars</small></span>`
-    + `<span class="knote">${on ? "On: " + esc(on.title) : "Play a mission"}</span></button>`;
+    + `<span class="knote">${on ? "On: " + esc(on.title) : firsts ? `${fmt(firsts)} of ${fmt(FIRSTS.length)} firsts logged` : "Play a mission"}</span></button>`;
 }
 function drawMissionsPanel(){
   const host = $("#missionsPanel"); if(!host) return;
   host.hidden = !missionsOpen;
   if(!missionsOpen){ host.innerHTML = ""; return; }
+  const [n, of] = missionStars(), seg = (v, say, on) => `<button data-missions="${v}" aria-pressed="${on}">${say}</button>`;
+  const head = `<div class="welcome-inner" role="dialog" aria-modal="true" aria-labelledby="missionsH"><div class="ms-top"><h2 id="missionsH">`
+    + (missionsLog ? `Logbook <span class="ms-total">${fmt(firstsCount())} of ${fmt(FIRSTS.length)} firsts</span>` : `Missions <span class="ms-total">${fmt(n)} of ${fmt(of)} stars</span>`)
+    + `</h2><span class="seg" role="group" aria-label="What to show">${seg("open", "Missions", !missionsLog)}${seg("log", "Logbook", missionsLog)}</span></div>`;
+  if(missionsLog){
+    host.innerHTML = head + logbookHTML() + `<div class="toolbar" style="padding-left:0"><button class="btn sm" data-msclose="1">Close</button></div></div>`;
+    host.querySelector(`[data-missions="log"]`).focus(); return;
+  }
   const cards = allMissions().map(({s, mi}) => {
     const rec = missionLog(mi.id), of = mi.objectives.length, now = state.origin === mi.id;
     // each objective against your best run, ticked where that run met it
@@ -302,11 +309,9 @@ function drawMissionsPanel(){
       + `<div class="ms-foot"><button class="btn${now ? "" : " primary"}" data-mplay="${esc(mi.id)}">`
       + `${now ? "Start again" : rec && rec.stars ? "Play again" : "Play"}</button></div></div>`;
   }).join("");
-  const [n, of] = missionStars();
   // Play sets your airline aside, unless one is aside already or this is only a practice run
   const on = activeMission(), guest = isGuest(), mine = guest ? esc(ownName(ownAside())) : esc(state.brand || "your airline");
-  host.innerHTML = `<div class="welcome-inner" role="dialog" aria-modal="true" aria-labelledby="missionsH">`
-    + `<h2 id="missionsH">Missions <span class="ms-total">${fmt(n)} of ${fmt(of)} stars</span></h2>`
+  host.innerHTML = head
     + `<p class="note">Missions are puzzles on small practice airlines, separate from yours. Each has three objectives, `
     + `a star for each. No star counts while any of the ten checks fails, and every mission is checked to be winnable `
     + `each time the planner is built. Your best is kept in this browser.</p>`
@@ -328,7 +333,8 @@ function missionsEvent(t){
     if(!missionsOpen) return false;
     missionsOpen = false; drawMissionsPanel(); return true; }
   if(!t.dataset) return false;
-  if(t.dataset.missions){ missionsOpen = true; drawMissionsPanel(); return true; }
+  if(t.dataset.slipoff){ hideStamps(); return true; }
+  if(t.dataset.missions){ missionsLog = t.dataset.missions === "log"; missionsOpen = true; hideStamps(); drawMissionsPanel(); return true; }
   if(t.dataset.backown){ backToOwn(); return true; }
   if(t.dataset.keepguest){ missionsOpen = false; drawMissionsPanel(); keepGuest(); return true; }
   if(t.dataset.beatsend){ sendBeat(t.dataset.beatsend); return true; }

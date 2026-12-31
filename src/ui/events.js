@@ -289,7 +289,7 @@ function swapNetwork(mutate, label){
   const guest = isGuest();
   mutate();
   if(guest && ownAside()) state.guest = 1;
-  if(label) pushUndo(label);
+  if(label) pushUndo(label, true); else forgetFirsts();
   applyStationConfig(state);
   if(typeof syncFeedModes === "function") syncFeedModes();
   if(typeof reconcileGeom === "function") reconcileGeom(state.fleet);

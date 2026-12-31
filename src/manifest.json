@@ -44,6 +44,7 @@
  "src/ui/undo.js",
  "src/ui/netcheck.js",
  "src/ui/missions.js",
+ "src/ui/logbook.js",
  "src/ui/beat.js",
  "src/ui/design.js",
  "src/ui/readout.js",

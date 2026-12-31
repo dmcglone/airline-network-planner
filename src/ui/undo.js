@@ -27,9 +27,10 @@ let committed = null;                          // state as of the last finished 
 const snapshot = () => JSON.stringify(state);
 function markCommitted(){ committed = snapshot(); }
 
-function pushUndo(label){
+function pushUndo(label, swap){                // swap: another airline came in, which is not an edit to this one
   if(committed === null) return;               // nothing has been committed yet
   if(committed === snapshot()) return;         // rebuild with no actual change
+  swap ? forgetFirsts() : noteFirsts();
   const now = Date.now();
   const sameRun = label && label === undoLast.label && (now - undoLast.at) < UNDO_COALESCE_MS;
   undoLast = {label, at: now};
@@ -42,6 +43,7 @@ function pushUndo(label){
 
 function restore(json){
   if(typeof hideReadout === "function"){ EDIT = null; hideReadout(); }   // it described the edit just undone
+  forgetFirsts();
   state = JSON.parse(json);
   applyStationConfig(state);
   reconcileGeom(state.fleet);

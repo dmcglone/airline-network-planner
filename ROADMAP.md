@@ -540,6 +540,15 @@ measured.
   one-line summary. It moves the map's clock and filter only, and Done puts
   them back.
 
+- **Logbook** (`src/ui/logbook.js`, December 2026). Sixteen planning firsts, each
+  a stamp in a passport beside the missions, with the day, the airline and what
+  did it. Kept in the browser, for the person and not the airline. A first is
+  judged by comparing the airline before an edit with the one after, so opening
+  an airline or a link and Undo earn nothing, and the four about money and
+  connections use the readout's measurement and skip estimated demand. It reads
+  the schedule and changes nothing. `verify.py` earns every one with an edit.
+  Left out: sharing the book, and firsts for size alone (a hundred routes, a
+  long flight), which reward adding rather than planning.
 - **Score to beat** (`src/ui/beat.js`, December 2026). A finished mission offers
   Challenge a friend: a link with the score and the starting airline, never the
   solution. The mission card then shows what to beat, and the readout says when
@@ -549,7 +558,7 @@ measured.
   saved airline, and a finished mission opened from a Share link no longer logs
   its stars as the visitor's.
 
-**Still open.** A logbook of planning firsts; a readout for non-route edits;
+**Still open.** A readout for non-route edits;
 more missions; leaderboards, which need the public site and a server that flies
 each entry again. One
 honest caveat: mission objectives score the network as rebuilt, so a lucky
@@ -586,7 +595,7 @@ medium adds a setting or a check, large changes the engine or needs new data.
 | 2 | Nothing seen in either | **Built**, item 1: a storm at one airport, on the Delays tab, the map and the Board | done |
 | 3 | An eight-week scorecard per route (airline.game) | **Built**, item 13: one card for a route, with the change that helps it most already tested | done |
 | 4 | Community livery templates, paid extras (airline-simulator) | **Built**, item 13: a livery per aircraft type, and a link that carries only the design. Free, no server | done |
-| 5 | Achievements (airline-simulator) | **Logbook of planning firsts** (item 13), kept in the browser | small |
+| 5 | Achievements (airline-simulator) | **Built**, item 13: a logbook of sixteen planning firsts, stamped as they happen, each for a change that did something | done |
 | 6 | Real gates and slots (airline.game) | **Gate caps** (item 6), with Fix proposing a retiming that has been tested. The real gates are drawn now (item 15), so a cap could start from how many an airport has | medium |
 | 7 | Range that depends on seating (airline-simulator) | **Payload and range** (item 10): fewer seats fly further, shown on the map as the cabin is edited | medium |
 | 8 | Checks and hangars (airline.game) | **Maintenance nights.** Which aircraft sleep at a base long enough for a check, and which never do. Reads the schedule only | medium |

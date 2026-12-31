@@ -282,6 +282,24 @@ const MODEL_SECTIONS = [
          does to the day's total is left out of both, because it is chance.`]
   },
   {
+    id: "logbook", page: true, h: "What counts as a first",
+    p: [`The logbook sits beside the missions and takes a stamp the first time you do
+         each of its sixteen things. It belongs to this browser and covers every
+         airline you open in it, so a first on a practice airline counts. Each stamp
+         keeps the day and the airline's name. Clearing this site's data empties it.`,
+        `A first comes from a change you make. Opening an airline, a link or a file
+         earns nothing, and neither does Undo or Redo. A stamp stays once it is
+         earned, even if you undo the change that earned it.`,
+        `The right size, Better without and Worth the loss are for one route at a
+         time, and need the whole airline to earn over $250 a day more. They and
+         A hundred more use the figures in the box at the bottom right after you
+         edit a route. None of the four counts where demand is estimated.`,
+        `Overnight needs the flight in the finished schedule, leaving in the evening
+         and landing in the morning. Time to spare reads the share of arrivals on
+         time from the Delays tab, on an airline with at least 40 flights a day. None short needs the shortage
+         to go while you own no more aircraft than before.`]
+  },
+  {
     id: "airport", page: true, h: "How the airport map works",
     p: [`Runways, taxiways, terminals, jet bridges and gate numbers come from
          OpenStreetMap, as its volunteers have drawn them. Some are out of date or
@@ -517,6 +535,7 @@ function drawModel(){
 /* Open one explanation, from the link beside the heading it belongs to. */
 function showExplain(id){
   const s = MODEL_SECTIONS.find(s => s.id === id); if(!s) return;
+  if(missionsOpen){ missionsOpen = false; drawMissionsPanel(); }      // the logbook's own link
   helpSection = s.page ? "pages" : "model"; goTab("model"); drawModel();
   const el = document.getElementById("explain-" + id); if(!el) return;
   el.tabIndex = -1; el.focus({preventScroll:true}); el.scrollIntoView({block:"start"});

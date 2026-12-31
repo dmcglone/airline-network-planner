@@ -84,7 +84,7 @@ function editEffect(prev, next, keys, types, airports){
   };
 }
 
-/* Run from the economics callback, once the rebuilt network has its money. */
+/* Returns what it measured, for the logbook. Run from the economics callback, once the rebuilt network has its money. */
 function readoutAfterEcon(){
   const ed = EDIT;
   if(!ed || ed.m !== M) return;
@@ -104,6 +104,7 @@ function readoutAfterEcon(){
     if(b && a) R.mission = {mi, b, a};
   }
   paintReadout(R);
+  return R;
 }
 
 function hideReadout(){
