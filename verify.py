@@ -5,7 +5,7 @@ The expected values came off the live artifact before the split. If one moves,
 the split changed behaviour — find the cause; never edit the expectation.
 """
 from playwright.sync_api import sync_playwright
-import pathlib, sys, json, threading, functools
+import os, pathlib, sys, json, threading, functools
 import reliability
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
@@ -953,6 +953,16 @@ def check_explanations(pg):
              f"{r['n']} links, each opens its section" if not r["dead"] else f"these open nothing: {r['dead']}")]
 
 
+def on_github(failed):
+    """Put each failure on the run's public page. GitHub shows a log only to people
+    who are signed in, and ten errors a step at most."""
+    if os.environ.get("GITHUB_ACTIONS") != "true": return
+    if len(failed) > 10: failed = failed[:9] + [("and more", f"{len(failed) - 9} others failed")]
+    clean = lambda t: str(t).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    for name, note in failed:
+        print(f"::error title={clean(name).replace(':', '%3A').replace(',', '%2C')}::{clean(note)[:1500] or 'failed'}", flush=True)
+
+
 def main():
     # Serve dist/ over HTTP and load the ROOT URL, because that is how Cloudflare
     # will serve it — not file://. The difference is not cosmetic: a missing
@@ -1044,10 +1054,19 @@ def main():
     if errs:
         ok = False
         print("\npage errors:", errs[:5])
+    reports = [retimed_report, starter_report, help_report, shared_report, links_report, delays_report, storm_report, airport_report, drawings_report]
+    on_github([(k, f"expected {want}, got {got.get(k)}") for k, want in EXPECT.items() if got.get(k) != want]
+              + [(c, f"must be 0, got {checks.get(c)}") for c in CHECKS if checks.get(c) != 0]
+              + [(name, note) for report in reports for name, good, note in report if not good]
+              + [("page errors", e) for e in errs[:3]])
     json.dump({"tails":tails,"gates":gates,"metrics":got},
               open(pathlib.Path(__file__).parent/"fingerprint.json","w"), indent=1)
     print("\n" + ("PASS — the split is clean" if ok else "FAIL — do not publish"))
     sys.exit(0 if ok else 1)
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        on_github([("verify.py stopped", f"{type(e).__name__}: {e}")])
+        raise
