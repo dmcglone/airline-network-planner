@@ -224,7 +224,7 @@
 
   <section class="pane" id="pane-map" role="tabpanel" aria-labelledby="tab-map" tabindex="0" hidden>
     <div class="panel">
-      <h2><span id="mapTitle">Route map</span> <span class="sub"><span id="mapCount"></span> <button type="button" class="gterm explain of-ap" data-explain="airport">How this works</button></span></h2>
+      <h2><span id="mapTitle">Route map</span> <span class="sub"><span id="mapCount"></span> <button type="button" class="gterm explain of-ap" data-explain="airport">How this works</button><button type="button" class="gterm explain of-net" data-explain="routemap">How this works</button></span></h2>
       <div class="toolbar" id="mapBar">
         <span class="seg" role="group" aria-label="What the map shows"><button data-mapmode="network" aria-pressed="true">Network</button><button data-mapmode="airport" aria-pressed="false">Airport</button></span>
         <select id="apPick" class="of-ap" aria-label="Airport"></select>
@@ -258,10 +258,12 @@
             <div class="ramp" id="ramp"></div>
             <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--ink-3)"><span>1</span><span id="rampMax">11</span></div>
             <div style="margin-top:7px"><span class="sw" style="background:var(--accent)"></span>Station
-              <span class="sw" style="background:var(--steel);margin-left:9px"></span>Destination</div>
+              <span class="sw" style="background:#EAF2F6;margin-left:9px"></span>Destination</div>
             <div style="margin-top:4px" id="legPlanes"><svg class="legplane" viewBox="-.5 -.5 1 1" aria-hidden="true"><use href="#planeTop"/></svg>Aircraft in flight</div>
           </div>
+          <canvas id="netLand" class="netc" aria-hidden="true"></canvas>
           <svg id="map" role="img" aria-label="Route map"></svg>
+          <canvas id="netAir" class="netc" aria-hidden="true"></canvas>
           <canvas id="apMap" role="img" aria-label="Airport map"></canvas>
           <a class="osmby" id="osmBy" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OpenStreetMap contributors</a>
         </div>

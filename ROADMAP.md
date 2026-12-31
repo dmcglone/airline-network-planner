@@ -578,8 +578,13 @@ OpenStreetMap had done most of the job.
   everything about taxiing. No figure elsewhere uses any of it.
 - **What is thin.** Small airports are often mapped as a runway and an apron with
   no gates. Refetching picks up whatever volunteers have added since.
-- **Next, if wanted.** The network map in the same style: day and night, painted
-  aircraft, and zooming from the network down into an airport.
+- **The network map to match.** Built the same month. Night crosses it by the sun
+  of 8 June, the schedule's design day, with city lights scaled by the passengers
+  in the demand data. Aircraft wear the livery. Routes stay faint until an airport
+  is pointed at. Zooming in on an airport opens it, and zooming out comes back.
+- **Next, if wanted.** A finer coastline. The one it has is Natural Earth's 1:110m
+  or near it, with no Great Lakes, no Africa and little of Asia. The 1:50m set has
+  all of them and is public domain; it would add to the download.
 
 ---
 

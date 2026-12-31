@@ -21,12 +21,14 @@ function openAirport(code, fn){
   // A taxi is over in a second at the route map's speed.
   if(LIVE.speed > 30 && LIVE.left === null){ LIVE.speed = 30; $("#liveSpeed").value = "30"; }
   if(tab !== "map") goTab("map"); else drawMap();
-  wantLayout(code).then(Y => guard(() => { if(!APV || APV.ap !== code) return; APV.Y = Y; fitAirport(); drawMap(); if(fn) followFlight(); }));
+  wantLayout(code).then(Y => guard(() => { if(!APV || APV.ap !== code) return; APV.Y = Y; fitAirport(); if(APV.enter && APV.cam){ APV.goal = Object.assign({}, APV.cam); APV.cam.z = AP_ZOOM[0]*1.3; } drawMap(); if(fn) followFlight(); }));
 }
-function closeAirport(){
+/* Back to the network. `out` is a zoom out, which ends above the country round
+   the airport; anything else goes back to the view you left. */
+function closeAirport(out){
   if(!APV) return; cancelAnimationFrame(APV.raf);
   if(LIVE.speed === 30 && APV.speed > 30 && LIVE.left === null){ LIVE.speed = APV.speed; $("#liveSpeed").value = String(APV.speed); }
-  APV = null; LIVE.sel = null; drawMap(); requestAnimationFrame(() => { restyle(); drawPlanes(); });
+  const ap = APV.ap; APV = null; LIVE.sel = null; climbFrom(ap, out === true); drawMap(); requestAnimationFrame(() => { restyle(); drawPlanes(); });
 }
 /* What the tab shows for the map it is on. */
 function paintMapMode(){
@@ -59,7 +61,7 @@ function fitAirport(whole){
 }
 function zoomAirport(k, px, py){
   const c = APV && APV.cam; if(!c) return; const [w, h] = apSize(), fx = (px === undefined ? 0 : px - w/2), fy = (py === undefined ? 0 : py - h/2);
-  const z = Math.max(AP_ZOOM[0], Math.min(AP_ZOOM[1], c.z*k)); c.x += fx/c.z - fx/z; c.y += fy/c.z - fy/z; c.z = z; APV.goal = null; if(px !== undefined) APV.follow = false;
+  const z = Math.max(AP_ZOOM[0], Math.min(AP_ZOOM[1], c.z*k)); APV.climb = k < 1 && c.z <= AP_ZOOM[0]*1.01 ? (APV.climb || 0) - Math.log(k) : 0; c.x += fx/c.z - fx/z; c.y += fy/c.z - fy/z; c.z = z; APV.goal = null; if(px !== undefined) APV.follow = false;
 }
 /* The flight to show for an aircraft: the one that brought it, until the next is
    nearer than twelve hours. Any further off and the card would mean yesterday's. */
@@ -376,14 +378,15 @@ function tickAirport(){
     APV.follow = false; APV.goal = null;
     if(down.size === 1 && APV.cam){ APV.cam.x -= (p[0] - o[0])/APV.cam.z; APV.cam.y -= (p[1] - o[1])/APV.cam.z; }
     down.set(e.pointerId, p);
-    if(down.size === 2 && APV.cam){ const [a, b] = [...down.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0])/2, (a[1] + b[1])/2]; if(was){ zoomAirport(d/was[0], m[0], m[1]); APV.cam.x -= (m[0] - was[1][0])/APV.cam.z; APV.cam.y -= (m[1] - was[1][1])/APV.cam.z; } was = [d, m]; }
+    if(down.size === 2 && APV.cam){ const [a, b] = [...down.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0])/2, (a[1] + b[1])/2]; if(was){ zoomAirport(d/was[0], m[0], m[1]); if(APV.climb > 0.3){ down.clear(); was = null; c.classList.remove("drag"); guard(() => closeAirport(true)); return; } APV.cam.x -= (m[0] - was[1][0])/APV.cam.z; APV.cam.y -= (m[1] - was[1][1])/APV.cam.z; } was = [d, m]; }
     wakeAirport(); });
   const up = e => { down.delete(e.pointerId); was = null; if(!down.size){ c.classList.remove("drag"); if(APV) APV.drag = false; } };
   c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up); c.addEventListener("pointerleave", () => { tip.hidden = true; });
   c.addEventListener("click", e => guard(() => { if(moved){ moved = false; return; } if(!APV) return; const hit = pick(at(e));
     if(hit.plane){ LIVE.sel = flightOf(hit.plane).fn; followFlight(); } else if(hit.gate !== undefined){ APV.gate = hit.gate; LIVE.sel = null; } else { LIVE.sel = null; APV.gate = null; APV.follow = false; }
     drawAirportSide(); wakeAirport(); if((hit.plane || hit.gate !== undefined) && innerWidth <= 760) $("#mapside").scrollIntoView({behavior: "smooth", block: "nearest"}); }));
-  c.addEventListener("wheel", e => { if(!APV || !APV.cam) return; e.preventDefault(); const [x, y] = at(e); zoomAirport(Math.pow(1.0016, -e.deltaY), x, y); wakeAirport(); }, {passive: false});
+  c.addEventListener("wheel", e => { if(!APV || !APV.cam) return; e.preventDefault(); if(performance.now() < NET.hold) return; const [x, y] = at(e); zoomAirport(Math.pow(1.0016, -e.deltaY*(e.deltaMode === 1 ? 30 : 1)), x, y);
+    if(APV.climb > 0.45) guard(() => closeAirport(true)); else wakeAirport(); }, {passive: false});
   $("#apGates").onclick = () => { fitAirport(); wakeAirport(); }; $("#apWhole").onclick = () => { fitAirport(true); wakeAirport(); };
   $("#apPick").onchange = e => guard(() => openAirport(e.target.value));
   attachAirportAC($("#apFind"), (code, input) => { input.value = ""; guard(() => openAirport(code)); });

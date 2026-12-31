@@ -770,6 +770,67 @@ def check_airport(b, page_url):
     if errs: out.append(("page errors", False, str(errs[:2])))
     sp.close(); return out
 
+def check_network_map(b, page_url):
+    """The network map's picture. The aircraft, the night and the way into an airport
+    are painted on canvases, so what is tested is that the paint agrees with the
+    schedule and the sun, and that nothing under it moves."""
+    out = []; sp = b.new_page(viewport={"width":1280,"height":1000}); sp.set_default_timeout(15000)
+    errs = []; sp.on("pageerror", lambda e: errs.append(str(e)))
+    ready = lambda: (sp.wait_for_function("()=>typeof demandSettled !== 'undefined' && demandSettled && econReady()"), sp.wait_for_timeout(300))
+    seen = "()=>[M.flights.map(f => [f.id, f.depX, f.blkMin, f.gDep, f.gArr].join()).join('|'), JSON.stringify(headline()), JSON.stringify(state)]"
+    spot = "c=>{ const F = netFrame(), p = netAt(c), r = $('#map').getBoundingClientRect(); return [r.left + (p[0] - F.x)*F.k, r.top + (p[1] - F.y)*F.k]; }"
+    still = lambda: (sp.wait_for_function("()=>!NET.fly"), sp.wait_for_timeout(120))
+    try:
+        sp.goto(page_url); ready(); sp.evaluate("()=>{ startAirline('__example'); dismissHint(true); }"); ready(); was = sp.evaluate(seen)
+        sp.click("#tab-map"); sp.evaluate("()=>{ LIVE.speed = 0; LIVE.clock = 1080; drawPlanes(); }"); sp.wait_for_timeout(250)
+        # Every aircraft in the air is painted under the circle you tap, and none where there is none.
+        r = sp.evaluate("""()=>{ const c = $('#netAir'), g = c.getContext('2d'), box = $('#map').getBoundingClientRect(), k = c.width/box.width; let n = 0, on = 0;
+          $('#mLab').checked = false; drawMap(); drawPlanes(); paintNet();
+          for(const e of document.querySelectorAll('#planes .plane circle')){ const q = e.getBoundingClientRect(), x = q.left + q.width/2 - box.left, y = q.top + q.height/2 - box.top; if(x < 2 || y < 2 || x > box.width - 2 || y > box.height - 2) continue; n++; if(g.getImageData(Math.round(x*k), Math.round(y*k), 1, 1).data[3] > 200) on++; }
+          const air = airborne(liveClock()).length, all = document.querySelectorAll('#planes .plane').length; LIVE.on = false; paintNet(); const d = g.getImageData(0, 0, c.width, c.height).data; let left = 0; for(let i = 3; i < d.length; i += 4) if(d[i]) left++; LIVE.on = true; $('#mLab').checked = true; drawMap(); drawPlanes();
+          return {n, on, air, all, left}; }""")
+        good = r["n"] > 100 and r["on"] == r["n"] and r["air"] == r["all"] and r["left"] == 0
+        out.append(("aircraft painted", good, f"{r['on']} of {r['n']} on the screen, each under its circle" if good else json.dumps(r)))
+        # Night. Sunrise and sunset on 8 June are from almanacs, to within ten minutes; then the paint has to follow.
+        r = sp.evaluate("""()=>{ const late = [], T = {PIT: [589, 50], SJC: [768, 206], MCO: [627, 22]};                   // minutes of the day, UTC
+          for(const c in T) T[c].forEach((want, i) => { let hit = null; for(let t = 0; t < 1440; t++){ const a = sunAt(c, t).up > -.0145, b = sunAt(c, t + 1).up > -.0145; if(a !== b && b === !i) hit = t; } if(hit === null || Math.abs((hit - want + 720 + 1440)%1440 - 720) > 10) late.push([c, i ? 'sunset' : 'sunrise', hit, want]); });
+          const lum = (lon, lat, t) => { LIVE.clock = t; VIEW = null; drawMap(); paintNet(); const F = netFrame(), m = merc(lon, lat), c = $('#netLand'), k = c.width/F.w, d = c.getContext('2d').getImageData(Math.round((m[0] - F.x)*F.k*k), Math.round((m[1] - F.y)*F.k*k), 1, 1).data; return d[0] + d[1] + d[2]; };
+          const W = [-116.9, 40.1], E = [-82.6, 32.4], v = {eveningW: lum(...W, 130), eveningE: lum(...E, 130), noonW: lum(...W, 1140), noonE: lum(...E, 1140), morningW: lum(...W, 670), morningE: lum(...E, 670)}; LIVE.clock = 1080; drawMap(); return {late, v}; }""")
+        v = r["v"]; good = not r["late"] and v["eveningW"] > 1.5*v["eveningE"] and v["morningE"] > 1.5*v["morningW"] and v["noonW"] > 300 and v["noonE"] > 300
+        out.append(("night where it is", good, "dark in the east first, light in the east first, and three airports' sunrise and sunset to ten minutes" if good else json.dumps(r)))
+        # Point at an airport and its routes are the ones that light up.
+        sp.evaluate("()=>{ LIVE.on = false; drawMap(); drawPlanes(); }"); still(); x, y = sp.evaluate(spot, "DEN"); sp.mouse.move(x, y); sp.wait_for_timeout(100)
+        r = sp.evaluate("()=>[$('#arcs').classList.contains('lit'), document.querySelectorAll('#arcs .arc.near').length, M.markets.filter(m => m.a === 'DEN' || m.b === 'DEN').length]"); sp.mouse.move(20, 20); sp.wait_for_timeout(80); r.append(sp.evaluate("()=>$('#arcs').classList.contains('lit')"))
+        good = r[0] and r[1] == r[2] > 10 and not r[3]
+        out.append(("routes light up", good, f"{r[1]} from Denver, and dark again after" if good else json.dumps(r)))
+        # Zoom in on an airport until it opens, out until the map is back; and in by the button and back to the same view.
+        sp.evaluate("()=>{ LIVE.on = true; LIVE.speed = 120; drawMap(); drawPlanes(); }"); sp.wait_for_timeout(150); x, y = sp.evaluate(spot, "PIT"); sp.mouse.move(x, y); n = 0
+        while n < 60 and sp.evaluate("()=>!APV && !NET.fly"): sp.mouse.wheel(0, -120); sp.wait_for_timeout(20); n += 1
+        sp.wait_for_function("()=>APV && APV.Y"); r = {"in": sp.evaluate("()=>APV.ap"), "notches": n}; sp.wait_for_timeout(900); n = 0
+        while n < 80 and sp.evaluate("()=>!!APV"): sp.mouse.wheel(0, 120); sp.wait_for_timeout(20); n += 1
+        still(); r["out"] = sp.evaluate("()=>{ const p = netAt('PIT'); return !APV && VIEW.w > 6 && VIEW.w < 30 && p[0] > VIEW.x && p[0] < VIEW.x + VIEW.w && LIVE.speed === 120; }")
+        sp.evaluate("()=>{ LIVE.speed = 0; VIEW = null; mapSel = 'DEN'; drawMap(); drawMapSide(); }"); a = sp.evaluate("()=>JSON.stringify(VIEW)"); sp.click("#goAirport"); sp.wait_for_function("()=>APV && APV.ap === 'DEN'"); sp.click("[data-mapmode='network']"); still(); r["same"] = sp.evaluate("()=>JSON.stringify(VIEW)") == a
+        r["sea"] = sp.evaluate("()=>{ VIEW = {x: -140, y: -30, w: 30, h: 15}; applyView(); for(let i = 0; i < 80; i++) zoomNet(1.2, 200, 200); return !APV && !NET.fly && Math.abs(VIEW.w - NET_W[0]) < 1e-9; }")
+        good = r["in"] == "PIT" and r["out"] and r["same"] and r["sea"]
+        out.append(("into an airport", good, f"Pittsburgh after {r['notches']} turns of the wheel and out again; the button and back to the same view; open sea opens nothing" if good else json.dumps(r)))
+        # Two fingers, which must never count as a tap.
+        r = sp.evaluate("""()=>{ VIEW = null; mapSel = null; LIVE.sel = null; drawMap(); const s = $('#map'), b = s.getBoundingClientRect(), x = b.left + b.width/2, y = b.top + b.height/2, w = VIEW.w, send = (t, id, dx) => s.dispatchEvent(new PointerEvent(t, {pointerId: id, isPrimary: id === 11, pointerType: 'touch', clientX: x + dx, clientY: y, bubbles: true}));
+          send('pointerdown', 11, -40); send('pointerdown', 12, 40); for(let i = 1; i <= 8; i++){ send('pointermove', 11, -40 - 5*i); send('pointermove', 12, 40 + 5*i); } send('pointerup', 11, -80); send('pointerup', 12, 80); return [w/VIEW.w, mapSel, LIVE.sel, APV]; }""")
+        good = 1.9 < r[0] < 2.1 and r[1:] == [None, None, None]
+        out.append(("pinch", good, "fingers twice as far apart, the map twice as large" if good else json.dumps(r)))
+        now = sp.evaluate(seen); good = now == was
+        out.append(("the map only reads", good, "the schedule, headline and airline are as they were" if good else json.dumps([x == y for x, y in zip(now, was)])))
+        # New colours reach the aircraft, and a reload paints it all again.
+        green = "()=>{ paintNet(); const c = $('#netAir'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for(let i = 0; i < d.length; i += 4) if(d[i+3] > 200 && d[i+1] > 150 && d[i] < 90 && d[i+2] < 90) n++; return n; }"
+        sp.evaluate("()=>{ VIEW = null; LIVE.clock = 1080; drawMap(); }"); n0 = sp.evaluate(green); sp.evaluate("()=>{ state.livery = Object.assign({}, state.livery, {color: '#10D030'}); rebuild(); goTab('map'); }"); sp.wait_for_timeout(500); n1 = sp.evaluate(green)
+        sp.reload(); ready(); sp.click("#tab-map"); sp.wait_for_timeout(400); sp.evaluate("()=>{ LIVE.speed = 0; LIVE.clock = 1080; drawPlanes(); }"); sp.wait_for_timeout(150); n2 = sp.evaluate(green)
+        good = n0 < 20 and n1 > 300 and n2 > 300
+        out.append(("their colours", good, "a new tail colour is on the map at once and after a reload" if good else json.dumps([n0, n1, n2])))
+    except Exception as e:
+        out.append(("network map", False, "threw: " + str(e).splitlines()[0][:200]))
+    if errs: out.append(("page errors", False, str(errs[:2])))
+    sp.close(); return out
+
 def check_links(b, page_url):
     """Opening a link must not cost anybody their airline, and a score to beat
     must not give the answer away.
@@ -1004,6 +1065,7 @@ def main():
         delays_report = check_delays(b, page_url)
         storm_report = check_storm(b, page_url)
         airport_report = check_airport(b, page_url) + check_layout_file()
+        network_report = check_network_map(b, page_url)
         drawings_report = check_drawings(b, page_url) + check_flight(b, page_url) + check_cabin(p, page_url)
         b.close()
     srv.shutdown()
@@ -1056,6 +1118,11 @@ def main():
         ok &= good
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
 
+    print("\nthe network map (the picture against the schedule and the sun):")
+    for name, good, note in network_report:
+        ok &= good
+        print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
+
     print("\nthe drawings (measured on the page):")
     for name, good, note in drawings_report:
         ok &= good
@@ -1064,7 +1131,7 @@ def main():
     if errs:
         ok = False
         print("\npage errors:", errs[:5])
-    reports = [retimed_report, starter_report, help_report, shared_report, links_report, delays_report, storm_report, airport_report, drawings_report]
+    reports = [retimed_report, starter_report, help_report, shared_report, links_report, delays_report, storm_report, airport_report, network_report, drawings_report]
     on_github([(k, f"expected {want}, got {got.get(k)}") for k, want in EXPECT.items() if got.get(k) != want]
               + [(c, f"must be 0, got {checks.get(c)}") for c in CHECKS if checks.get(c) != 0]
               + [(name, note) for report in reports for name, good, note in report if not good]

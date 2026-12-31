@@ -186,33 +186,28 @@ tfoot td{padding:8px 10px;border-top:1px solid var(--line);font-weight:600;backg
 /* ---- map ---- */
 .maprow{display:grid;grid-template-columns:1fr 300px;gap:0}
 @media(max-width:1000px){.maprow{grid-template-columns:1fr}}
-.mapwrap{position:relative;background:var(--surface-2);border-right:1px solid var(--line-2);overflow:hidden}
+.mapwrap{position:relative;background:#35586F;border-right:1px solid var(--line-2);overflow:hidden}
 .mapwrap svg{display:block;width:100%;height:min(72vh,760px);cursor:grab;touch-action:none}
 .mapwrap svg.drag{cursor:grabbing}
-.land{fill:var(--line-2);stroke:var(--line);stroke-width:.5px;vector-effect:non-scaling-stroke}
-.bord{fill:none;stroke:var(--line);stroke-width:.5px;vector-effect:non-scaling-stroke;opacity:.7}
-.arc{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke;transition:opacity .12s}
-.arc.mute{opacity:.10}
-.arc.hot{stroke:var(--accent)!important;opacity:1!important;stroke-width:3px}
+/* the picture: ground under the routes, aircraft over them (ui/netmap.js) */
+.netc{position:absolute;top:0;left:0;width:100%;height:min(72vh,760px);pointer-events:none} .mapwrap #map{position:relative}
+/* routes stay quiet until you point at an airport or pick one */
+.arc{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.25;transition:opacity .15s}
+#arcs.lit .arc{opacity:.05} #arcs.lit .arc.near{opacity:.85}
+.arc.hot{stroke:#FFD24A!important;opacity:1!important;stroke-width:3px}
 .archit{fill:none;stroke:transparent;stroke-width:14px;vector-effect:non-scaling-stroke;cursor:pointer;pointer-events:stroke}
 .dot{vector-effect:non-scaling-stroke;cursor:pointer}
-.dot.stn{fill:var(--accent);stroke:var(--surface);stroke-width:2px}
-.dot.spk{fill:var(--steel);stroke:var(--surface);stroke-width:1px}
+.dot.stn{fill:var(--accent);stroke:#fff;stroke-width:2px}
+.dot.spk{fill:#EAF2F6;stroke:#22384A;stroke-width:1px}
 .dot.mute{opacity:.22}
-/* the silhouette is a <use>, so it takes its paint from the group; the outline
-   sits behind the fill, where it cannot thin the wings */
-.plane{cursor:pointer;fill:var(--livery);stroke:var(--surface);paint-order:stroke;stroke-linejoin:round;opacity:.95}
-.plane.on{fill:var(--bad)}
-.plane circle{fill:transparent;stroke:none}
-.mapwrap svg.legplane{display:inline-block;width:14px;height:14px;vertical-align:-3px;margin-right:3px;
-  fill:var(--livery);cursor:inherit}
-.dotlab{font-family:var(--mono);font-weight:600;fill:var(--ink);paint-order:stroke;
-  stroke:var(--surface-2);pointer-events:none;dominant-baseline:middle}
+.plane{cursor:pointer} .plane circle{fill:transparent;stroke:none}      /* what you tap; netmap.js paints the aircraft */
+.mapwrap svg.legplane{display:inline-block;width:18px;height:18px;vertical-align:-5px;margin-right:4px;cursor:inherit}
+.legplane use{fill:#E9EEF1;stroke:#0F1B24;stroke-width:.09;paint-order:stroke;stroke-linejoin:round}
 .mapctl{position:absolute;top:10px;left:10px;display:flex;gap:5px;flex-wrap:wrap;z-index:5}
 .mapctl .btn{background:var(--surface);box-shadow:var(--shadow)}
-.maplegend{position:absolute;bottom:10px;left:10px;background:var(--surface);border:1px solid var(--line);
+.maplegend{--ink:#F1F5F7;--ink-2:#C9D5DC;--ink-3:#A5B7C2;position:absolute;z-index:4;bottom:10px;left:10px;color:var(--ink);background:rgba(24,40,52,.86);border:1px solid rgba(255,255,255,.14);
   border-radius:6px;padding:9px 11px;box-shadow:var(--shadow);font-size:11px}
-.ramp{display:flex;gap:0;margin:5px 0 3px}
+.ramp{display:flex;gap:0;margin:5px 0 3px;border-radius:2px;overflow:hidden}
 .ramp i{width:24px;height:7px;display:block}
 .tip{position:absolute;z-index:20;background:var(--ink);color:var(--bg);border-radius:6px;padding:7px 10px;
   font-size:12px;pointer-events:none;box-shadow:var(--shadow);max-width:250px;line-height:1.45}
@@ -241,14 +236,17 @@ tfoot td{padding:8px 10px;border-top:1px solid var(--line);font-weight:600;backg
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px} .seg button[aria-pressed="true"]:focus-visible{outline-color:var(--accent-ink)}
 .mb-l{font-size:12.5px;color:var(--ink-2);display:flex;gap:6px;align-items:center}
 #apFind{width:190px} #apPick{max-width:230px}
-#pane-map:not(.ap-on) .of-ap,#pane-map.ap-on .of-net,#pane-map.ap-on #map,#pane-map.ap-on .maplegend,#pane-map:not(.ap-on) #apMap,#pane-map:not(.ap-on) .osmby{display:none}
-#apMap{display:block;width:100%;height:min(72vh,760px);cursor:grab;touch-action:none;background:#7C8478} #apMap.drag{cursor:grabbing!important}
+#pane-map:not(.ap-on) .of-ap,#pane-map.ap-on .of-net,#pane-map.ap-on #map,#pane-map.ap-on #netAir,#pane-map.ap-on .maplegend,#pane-map:not(.ap-on) #apMap,#pane-map:not(.ap-on) .osmby{display:none}
+#apMap{display:block;position:relative;width:100%;height:min(72vh,760px);cursor:grab;touch-action:none;background:#7C8478} #apMap.drag{cursor:grabbing!important}
+/* the airport fades in over the ground you came down through */
+@media(prefers-reduced-motion:no-preference){#pane-map.ap-on #apMap{animation:apin .4s ease-out}} @keyframes apin{from{opacity:0}}
+#pane-map.ap-on .mapwrap{background:#75845E}
 .osmby{position:absolute;right:0;bottom:0;padding:2px 7px;font-size:11px;background:rgba(255,255,255,.82);color:#24333F;border-top-left-radius:5px;text-decoration:none} .osmby:hover{text-decoration:underline}
 .ap-k{font-size:12px;color:var(--ink-3);margin:13px 0 4px} #mapside .chip.hub{vertical-align:2px}
 @media(max-width:760px){
   #apMap{height:min(66vh,110vw)}
-  .mapwrap{display:flex;flex-direction:column}
-  .mapwrap svg{height:min(62vh,72vw)}
+  .mapwrap{display:flex;flex-direction:column;background:var(--surface)}
+  .mapwrap svg,.netc{height:min(62vh,72vw)}
   .maplegend{position:static;order:1;align-self:flex-start;margin:8px 10px 10px}
   .mapside{max-height:none}
 }
@@ -882,13 +880,9 @@ td.code .fin{ margin-right:5px }
 .sh-col b{position:absolute;left:50%;transform:translate(-50%,-2px);font-size:11.5px;font-variant-numeric:tabular-nums}
 .sh-axis{display:flex;gap:2px;margin-top:-6px} .sh-axis span{flex:1 1 0;min-width:0;text-align:center;font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
 .st-say{margin:12px 0 0}
-#planes.days .plane{fill:color-mix(in srgb,var(--ink-2) 45%,var(--ink-3))} #planes.days .plane.late{fill:var(--bad)} #planes.days .plane.hour circle{stroke:var(--bad)}
-#planes.days .plane.on{stroke:var(--ink)} #planes.days .plane.on circle{stroke:var(--ink)}
-.mapwrap svg.legplane circle{fill:none;stroke:none} .mapwrap svg.legplane.ot{fill:color-mix(in srgb,var(--ink-2) 45%,var(--ink-3))} .mapwrap svg.legplane.late{fill:var(--bad)}
-.mapwrap svg.legplane.hour circle{stroke:var(--bad);stroke-width:.09} #legPlanes .lg-p{display:block;margin-top:3px} #legPlanes .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
-.storm{pointer-events:none} .st-cloud{fill:var(--steel);opacity:.5} .st-cloud circle{stroke:none}
-.st-bolt{fill:var(--surface);stroke:var(--ink);stroke-width:1.4px;stroke-linejoin:round} .st-ring{fill:none;stroke:var(--steel);stroke-width:2px;stroke-dasharray:5 4}
-.storm text{font-family:var(--mono);font-size:11.5px;font-weight:600;fill:var(--ink);stroke:var(--surface);stroke-width:3.5px;paint-order:stroke;text-anchor:middle}
+.legplane circle{fill:none;stroke:none} .legplane.late use{fill:#E8321C;stroke:#fff} .legplane.hour circle{stroke:#E8321C;stroke-width:.09} #stormMark{pointer-events:none} #legPlanes .lg-p{display:block;margin-top:3px} #legPlanes .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.storm{pointer-events:none} .st-cloud{fill:#3A4C5C;opacity:.72} .st-cloud circle{stroke:none}
+.st-bolt{fill:#FFD24A;stroke:#24333F;stroke-width:1.4px;stroke-linejoin:round} .st-ring{fill:none;stroke:#fff;stroke-width:2px;stroke-dasharray:5 4}
 .fl-why{margin:8px 0 0;font-size:12.5px;color:var(--ink-2)} .fl-why b{color:var(--bad)} .fl-l{color:var(--bad);font-family:var(--mono);margin-right:7px} #liveStat b.bad{color:var(--bad)}
 .fl-od .dim{font-size:11.5px}
 @media (max-width:640px){ .sh{grid-template-columns:minmax(0,1fr);gap:4px} .sh-row{height:62px} .sh-lab{margin-top:8px} .sh-lab b{font-size:16px} .sh>div:empty{display:none} .sh-axis{margin-top:0} }

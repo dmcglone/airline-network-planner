@@ -245,6 +245,22 @@ const MODEL_SECTIONS = [
          for the airport map.`]
   },
   {
+    id: "routemap", page: true, h: "How the route map works",
+    p: [`Aircraft are in your colours and sized by type, far larger than life. Each
+         one follows the shortest path at a steady speed, from its departure time to
+         its arrival time. A real flight bends round weather and other traffic.`,
+        `Point at an airport to light its routes, or click it to keep them lit and see
+         its busiest markets. Click an aircraft for its flight. Zoom in on an airport
+         you serve, with the wheel, two fingers or the + button, and the airport map
+         opens. Zoom out of that to come back.`,
+        `Night falls where it would at that hour on 8 June, the day the schedule's
+         clocks are set for. Each light is an airport in the planner's table, brighter
+         the more passengers it handles in the demand data, on any airline. The
+         colours of the land are painted for the look of it. The outline is coarse:
+         small islands and the Great Lakes are missing, and a coastal airport can sit
+         in the water when you zoom in.`]
+  },
+  {
     id: "airport", page: true, h: "How the airport map works",
     p: [`Runways, taxiways, terminals, jet bridges and gate numbers come from
          OpenStreetMap, as its volunteers have drawn them. Some are out of date or
@@ -264,8 +280,8 @@ const MODEL_SECTIONS = [
          minute. To keep clear of each other, some push back or park a few minutes
          off the timetable.`,
         `Only your aircraft are shown. Other airlines, roads and car parks are left
-         out. The light follows the sun at that airport as it would be in March or
-         September.`]
+         out. The light follows the sun at that airport on 8 June, the day the
+         schedule's clocks are set for.`]
   },
   {
     id: "delays", page: true, h: "How delays are worked out",
@@ -421,6 +437,7 @@ const MODEL_SECTIONS = [
          and 121.391.`,
         `Delay data: US DOT Bureau of Transportation Statistics, Airline On-Time
          Statistics and Delay Causes, January to October 2026.`,
+        `Coastlines and borders in Europe: Natural Earth, in the public domain.`,
         `Airport layouts: © OpenStreetMap contributors, openstreetmap.org/copyright,
          under the Open Database Licence. The layout files this site serves are
          offered under the same licence.`,

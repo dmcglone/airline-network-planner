@@ -371,8 +371,12 @@ function onField(X, now){
   for(const p of X.stops) for(const t of T){ if(!p.w || t > p.off + 4 || (p.land !== undefined && t < p.land - GROUND.final)) continue; const q = whereAt(X, p, t); if(q){ out.push({p, q, t}); break; } }
   return out;
 }
-/* The sun at a place: how high it is and which way it lies, on the equinox. */
+/* The sun on 8 June, the day the clock offsets in airports.json are for: it is
+   overhead at 22.8 north. How high it stands is the sine of its height, 0 on the
+   horizon; which way it lies is east and south, as the airport map has them. */
+const SUN_DEC = 22.8;
+function sunHeight(lat, lon, now){ const r = Math.PI/180; return Math.sin(lat*r)*Math.sin(SUN_DEC*r) + Math.cos(lat*r)*Math.cos(SUN_DEC*r)*Math.cos((now/4 + lon - 180)*r); }
 function sunAt(ap, now){
-  const A = AP[ap], la = A[2]*Math.PI/180, ha = (now/1440*360 + A[3] - 180)*Math.PI/180, up = Math.cos(la)*Math.cos(ha);
-  return {up, x: -Math.sin(ha), y: Math.sin(la)*Math.cos(ha)};       // east and south, as the map has them
+  const A = AP[ap], r = Math.PI/180, la = A[2]*r, ha = (now/4 + A[3] - 180)*r, d = SUN_DEC*r;
+  return {up: sunHeight(A[2], A[3], now), x: -Math.cos(d)*Math.sin(ha), y: Math.sin(la)*Math.cos(d)*Math.cos(ha) - Math.cos(la)*Math.sin(d)};
 }

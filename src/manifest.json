@@ -51,6 +51,7 @@
  "src/ui/events.js",
  "src/ui/map.js",
  "src/ui/airportmap.js",
+ "src/ui/netmap.js",
  "src/ui/board.js",
  "src/boot.js",
  "src/foot.html"

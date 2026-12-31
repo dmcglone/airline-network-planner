@@ -5,7 +5,7 @@ const GEO = (()=>{ try { const e=document.getElementById("geo");
 const parseRings = a => a.map(str => str.split(" ").map(p=>{const[x,y]=p.split(",");return [+x,+y];}));
 const LAND = parseRings(GEO.land), BORD = parseRings(GEO.lines);
 const merc = (lon,lat) => [lon, -(180/Math.PI)*Math.log(Math.tan(Math.PI/4 + Math.max(-84,Math.min(84,lat))*Math.PI/360))];
-const RAMP = ["#BCD3E4","#8FB6D2","#6698BF","#3F7BA8","#1E5F8C","#0E456B"];
+const RAMP = ["#8FA9B8","#A6BDC9","#BCD0DA","#D2E2EA","#E8F2F6","#FFFFFF"];      // on the map's dark ground, busier is brighter
 function rampColor(f,max){ const i=Math.min(RAMP.length-1, Math.floor((f-1)/Math.max(1,max-1)*RAMP.length)); return RAMP[Math.max(0,i)]; }
 let VIEW=null, mapSel=null, mapMkt=null, mapDrag=null;   // mapMkt: the tapped route, "A|B"
 
@@ -36,7 +36,6 @@ function gcPoint(a,b,f){
   const z=s1*Math.sin(la1)+s2*Math.sin(la2);
   return {lat: Math.atan2(z,Math.sqrt(x*x+y*y))/r, lon: Math.atan2(y,x)/r};
 }
-function ringPath(r){ return "M"+r.map(p=>{const q=merc(p[0],p[1]);return q[0].toFixed(2)+" "+q[1].toFixed(2);}).join("L"); }
 /* An airliner from above, nose up, one unit from nose to tail: wings swept 25
    degrees and spanning 0.94 of the length, as the A320's do, and a tailplane.
    The fuselage is drawn a little wider than life so it still reads at 8 px.
@@ -71,30 +70,19 @@ function fitView(all){
 }
 function applyView(){ const svg=$("#map"); if(LIVE && LIVE.on) requestAnimationFrame(drawPlanes);
   if(VIEW) svg.setAttribute("viewBox",`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`);
-  restyle(); }
+  restyle(); wakeNet(); }
+/* The dots keep their size on the screen whatever the zoom. */
 function restyle(){
-  const svg=$("#map"); if(!VIEW) return;
-  const k = VIEW.w / (svg.clientWidth || svg.getBoundingClientRect().width || 1000);
-  svg.querySelectorAll("circle.dot").forEach(c=>c.setAttribute("r",(+c.dataset.r*k).toFixed(3)));
-  const zoomed = VIEW.w < 46, tight = VIEW.w < 22;
-  svg.querySelectorAll("text.dotlab").forEach(t=>{
-    const rank=+t.dataset.rank;
-    const show = rank<8 || (zoomed && rank<26) || tight;
-    t.setAttribute("display", show?"inline":"none");
-    if(!show) return;
-    t.setAttribute("font-size",((rank<8?12:10)*k).toFixed(3));
-    t.setAttribute("stroke-width",(3*k).toFixed(3));
-    t.setAttribute("x",(+t.dataset.x + (+t.dataset.r+1.6)*k).toFixed(3));
-    t.setAttribute("y",(+t.dataset.y + 3.4*k).toFixed(3));
-  });
+  if(!VIEW) return; const k = 1/netFrame().k;
+  $("#map").querySelectorAll("circle.dot").forEach(c=>c.setAttribute("r",(+c.dataset.r*k).toFixed(4)));
 }
 
 function drawMap(){
   if(APV){ drawAirportMap(); return; }
   if($("#pane-map").classList.contains("ap-on")) paintMapMode();
-  const fs=$("#mStation").value, ft=$("#mType").value, lab=$("#mLab").checked;
+  const fs=$("#mStation").value, ft=$("#mType").value;
   const svg=$("#map");
-  if(!VIEW) fitView();
+  if(!VIEW){ NET.fly = null; fitView(); }
   const mkts=M.markets.filter(m=>{
     if(ft && !(m.mix[ft]>0)) return false;
     return true;
@@ -103,16 +91,15 @@ function drawMap(){
   $("#rampMax").textContent=maxF;
   $("#ramp").innerHTML=RAMP.map(c=>`<i style="background:${c}"></i>`).join("");
   $("#mapCount").textContent=`${fmt(mkts.length)} markets · ${fmt(Object.keys(M.apStats).length)} airports`;
-  const active = c => !fs || c===fs;
-  let h = `<defs><path id="planeTop" d="${PLANE_TOP}"/></defs><g>${LAND.map(r=>`<path class="land" d="${ringPath(r)}Z"/>`).join("")}</g>`
-        + `<g>${BORD.map(r=>`<path class="bord" d="${ringPath(r)}"/>`).join("")}</g><g id="arcs">`;
+  mkts.sort((x,y)=>x.freq-y.freq);                      // the busiest on top
+  let h = `<defs><path id="planeTop" d="${PLANE_TOP}"/></defs><g id="arcs"${fs||mapSel?' class="lit"':""}>`;
   // A route line is a pixel or three wide, too thin to tap on a phone, so each
   // one gets a wide transparent twin on top that takes the hover and the tap.
   let hits = "";
   for(const m of mkts){
     const on = (!fs || m.a===fs || m.b===fs) && (!mapSel || m.a===mapSel || m.b===mapSel);
-    const w = (0.55 + Math.min(m.freq,12)*0.22).toFixed(2), d = gcPath(m.a,m.b);
-    h += `<path class="arc${on?"":" mute"}${mapMkt===m.a+"|"+m.b?" hot":""}" d="${d}" stroke="${rampColor(m.freq,maxF)}"`
+    const w = (0.6 + Math.min(m.freq,12)*0.12).toFixed(2), d = gcPath(m.a,m.b);
+    h += `<path class="arc${on?(fs||mapSel?" near":""):" mute"}${mapMkt===m.a+"|"+m.b?" hot":""}" d="${d}" stroke="${rampColor(m.freq,maxF)}"`
        + ` stroke-width="${w}" data-a="${m.a}" data-b="${m.b}"/>`;
     hits += `<path class="archit" d="${d}" data-a="${m.a}" data-b="${m.b}"/>`;
   }
@@ -121,21 +108,11 @@ function drawMap(){
   for(const c of codes){
     const A=AP[c]; if(!A) continue;
     const p=merc(A[3],A[2]), st=STA.includes(c);
-    const v=M.apStats[c].dep+M.apStats[c].arr;
-    const r=(st?3.0:1.1)+Math.min(2.8,Math.sqrt(v)/6.5);
+    const r=netDot(c);
     const dim = (fs && !st && !M.markets.some(m=>(m.a===c||m.b===c)&&(m.a===fs||m.b===fs))) || (mapSel && c!==mapSel && !M.markets.some(m=>(m.a===c||m.b===c)&&(m.a===mapSel||m.b===mapSel)));
     h += `<circle class="dot ${st?"stn":"spk"}${dim?" mute":""}" cx="${p[0].toFixed(3)}" cy="${p[1].toFixed(3)}" r="0" data-r="${r.toFixed(2)}" data-c="${c}"><title>${c} — ${esc(A[0])}</title></circle>`;
   }
-  h += `</g>`;
-  if(lab){ h += `<g id="labs">`;
-    const ordered = STA.concat(codes.filter(c=>!STA.includes(c))).slice(0,70);
-    ordered.forEach((c,i)=>{ const A=AP[c]; if(!A) return;
-      const p=merc(A[3],A[2]), st=STA.includes(c);
-      const v=M.apStats[c] ? M.apStats[c].dep+M.apStats[c].arr : 0;
-      const rr=(st?3.0:1.1)+Math.min(2.8,Math.sqrt(v)/6.5);
-      h += `<text class="dotlab" display="none" data-rank="${i}" data-x="${p[0].toFixed(3)}" data-y="${p[1].toFixed(3)}" data-r="${rr.toFixed(2)}" x="0" y="0">${c}</text>`; });
-    h += `</g>`; }
-  svg.innerHTML=h;
+  svg.innerHTML=h+`</g>`; freshNet();
   applyView();
   drawMapSide();
   paintMapBits();
@@ -171,7 +148,7 @@ function drawMapSide(){
   if(!mapSel && LIVE.sel!==null && drawFlightSide()) return;
   if(!mapSel){
     const top=M.markets.slice().sort((a,b)=>b.freq-a.freq).slice(0,14);
-    box.innerHTML=`<h3>Busiest markets</h3><p class="note" style="margin:0 0 9px">Click an airport to see its markets and open its board, or an aircraft to see its flight.</p>`
+    box.innerHTML=`<h3>Busiest markets</h3><p class="note" style="margin:0 0 9px">Click an airport or an aircraft to see more. Keep zooming in on an airport to land there.</p>`
       + top.map(m=>`<div class="mkt"><span class="m">${m.a}–${m.b}</span><span>${m.freq} a day<span class="dim"> · ${fmt(m.nm)} nm</span></span></div>`).join("");
     return;
   }
@@ -188,7 +165,7 @@ function drawMapSide(){
     +`<button class="btn sm" id="clrSel">Clear</button></div>`
     + mine.map(m=>{const o=m.a===mapSel?m.b:m.a;
         return `<div class="mkt"><span class="m">${o}</span><span>${m.freq} a day<span class="dim"> · ${fmt(m.nm)} nm</span></span></div>`;}).join("");
-  $("#goAirport").onclick=()=>guard(()=>openAirport(mapSel));
+  $("#goAirport").onclick=()=>guard(()=>diveTo(mapSel));
   $("#goBoard").onclick=()=>{ boardAp=mapSel; $("#bAp").value=mapSel+" — "+AP[mapSel][0];
     tab="board"; drawTabs(); TABS.forEach(([x])=>$("#pane-"+x).hidden=x!=="board"); draw(); };
   $("#clrSel").onclick=()=>{ mapSel=null; drawMap(); };
@@ -311,31 +288,24 @@ function drawPlanes(){
   if(APV){ tickAirport(); wakeAirport(); return; }
   const svg=$("#map"); if(!svg||!VIEW) return;
   let g=svg.querySelector("#planes");
-  if(!g){ g=document.createElementNS("http://www.w3.org/2000/svg","g"); g.id="planes"; svg.appendChild(g); }
-  if(!LIVE.on){ g.innerHTML=""; $("#liveStat").textContent=""; return; }
+  if(!g){ g=document.createElementNS("http://www.w3.org/2000/svg","g"); g.id="planes"; svg.insertBefore(g, svg.querySelector("#dots")); }      // under the dots: a tap on an airport is for the airport
+  let st=svg.querySelector("#stormMark");               // over the dots: the airport it has shut is under it
+  if(!st){ st=document.createElementNS("http://www.w3.org/2000/svg","g"); st.id="stormMark"; svg.appendChild(st); }
+  if(!LIVE.on){ g.innerHTML=st.innerHTML=""; $("#liveStat").textContent=""; wakeNet(); return; }
   const fs=$("#mStation").value, ft=$("#mType").value;
   const now=liveClock(), all=airborne(now), list=airborne(now,{st:fs,ty:ft});
-  const k=VIEW.w/(svg.clientWidth||1000);
-  // Types are drawn to scale with each other, by the length the hangar uses. The
-  // longest is 8 to 16 px: small on the overview, where two hundred aircraft can
-  // share a phone-sized map, and larger as you zoom in.
-  const len={}; let Lmax=1;
-  for(const f of state.fleet){ len[f.t]=sideDims(f).L; Lmax=Math.max(Lmax,len[f.t]); }
-  const top=Math.min(16,Math.max(8,1.1/k)), D=mapDay();
+  // netmap.js paints the aircraft. What is here is what you tap: a clear circle
+  // where each one is, never smaller than a small plane needs.
+  const F=netFrame(), k=1/F.k, D=mapDay(), r=(Math.max(7,netPlane(F)*.6)*k).toFixed(4);
   if(D) list.sort((a,b)=>a.late-b.late);                 // the latest on top
   g.setAttribute("class", D ? "days" : "");
-  const [cloud,sign]=D ? stormMark(D,now,k*(svg.clientWidth<560 ? .7 : 1)) : ["",""];
-  g.innerHTML=cloud+list.map(a=>{
-    const m1=merc(a.p.lon,a.p.lat), m2=merc(a.q.lon,a.q.lat);
-    const ang=Math.atan2(m2[1]-m1[1],m2[0]-m1[0])*180/Math.PI+90;
-    const on=LIVE.sel===a.f.fn, px=top*(len[a.f.t]||Lmax)/Lmax*(on?1.4:1);
-    // One unit is px pixels here, so the outline and the tap circle are set in
-    // pixels by dividing by it. The circle keeps a small plane as easy to tap
-    // as the arrowhead it replaced.
-    return `<g transform="translate(${m1[0].toFixed(3)} ${m1[1].toFixed(3)}) rotate(${ang.toFixed(1)}) scale(${(px*k).toFixed(4)})"`
-      + ` class="plane${on?" on":""}${D && a.late>=REL_LATE ? a.late>=60 ? " late hour" : " late" : ""}" data-fn="${a.f.fn}" stroke-width="${(1.6/px).toFixed(3)}">`
-      + `<circle r="${Math.max(0.6,6/px).toFixed(2)}"/><use href="#planeTop"/></g>`;
-  }).join("")+sign;
+  st.innerHTML=D ? stormMark(D,now,k*(F.w<560 ? .7 : 1)) : (NET.storm=null, "");
+  g.innerHTML=list.map(a=>{
+    const m=merc(a.p.lon,a.p.lat);
+    return `<g class="plane${LIVE.sel===a.f.fn?" on":""}${D && a.late>=REL_LATE ? a.late>=60 ? " late hour" : " late" : ""}" data-fn="${a.f.fn}">`
+      + `<circle cx="${m[0].toFixed(3)}" cy="${m[1].toFixed(3)}" r="${r}"/></g>`;
+  }).join("");
+  wakeNet();
   // Filtered to a station, the clock is that station's: banks are planned in local time.
   const t=mod(fs ? loc(fs,now) : now,1440), hh=Math.floor(t/60), mm=Math.floor(t%60);
   $("#liveClock").textContent=String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0")+(fs ? " at "+fs : " UTC");
@@ -356,23 +326,24 @@ function stormHolds(D, T){
   return {here, away};
 }
 /* The storm over its airport: cloud and a closed sign while it is shut, then a
-   dashed ring until nothing is waiting any more. The cloud goes under the
-   aircraft and the words over them. */
+   dashed ring until nothing is waiting any more. netmap.js writes the
+   words. */
 function stormMark(D, now, k){
-  if(!D.storm) return ["", ""];
-  const T = dayClock(D, now), A = AP[D.storm.at], shut = T >= D.shut && T < D.open; if(!A) return ["", ""];
-  const {here, away} = stormHolds(D, T); if(T < D.shut || (!shut && !(here + away))) return ["", ""];
+  NET.storm = null; if(!D.storm) return "";
+  const T = dayClock(D, now), A = AP[D.storm.at], shut = T >= D.shut && T < D.open; if(!A) return "";
+  const {here, away} = stormHolds(D, T); if(T < D.shut || (!shut && !(here + away))) return "";
   const p = merc(A[3], A[2]);
   const puff = [[0, 0, 24], [-17, 7, 17], [18, 6, 18], [-6, -13, 17], [12, -11, 15]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join("");
-  const put = x => `<g class="storm" transform="translate(${p[0].toFixed(3)} ${p[1].toFixed(3)}) scale(${k.toFixed(5)})">${x}</g>`;
-  return [put(shut ? `<g class="st-cloud">${puff}</g><path class="st-bolt" d="M4 -19L-9 3H-1L-5 19L10 -5H2Z"/>` : `<circle class="st-ring" r="26"/>`),
-    put(`<text y="${shut ? 40 : 42}">${esc(D.storm.at)} ${shut ? `shut to ${hhmm((D.storm.from + D.storm.hrs)*60)}` : "clearing"}</text>`)];
+  NET.storm = {p, shut, k: k*netFrame().k, say: `${D.storm.at} ${shut ? `shut to ${hhmm((D.storm.from + D.storm.hrs)*60)}` : "clearing"}`};
+  return `<g class="storm" transform="translate(${p[0].toFixed(3)} ${p[1].toFixed(3)}) scale(${k.toFixed(5)})">`
+    + (shut ? `<g class="st-cloud">${puff}</g><path class="st-bolt" d="M4 -19L-9 3H-1L-5 19L10 -5H2Z"/>` : `<circle class="st-ring" r="26"/>`) + `</g>`;
 }
 /* What goes with Delays being on or off, or the storm changing: the legend, the
    strip above the map, the flight card and the aircraft. */
 function paintMapDay(){ paintMapBits(); if(tab === "map"){ drawMapSide(); drawPlanes(); } }
 function paintMapBits(){
-  const D = mapDay(), lp = (cls, t) => `<span class="lg-p"><svg class="legplane ${cls}" viewBox="-.62 -.62 1.24 1.24" aria-hidden="true"><circle r=".6"/><use href="#planeTop"/></svg>${t}</span>`;
+  const D = mapDay(), C = topPaint(dimsOf((state.fleet[0] || {}).t)), lp = (cls, t) => `<span class="lg-p"><svg class="legplane ${cls}" viewBox="-.62 -.62 1.24 1.24" aria-hidden="true"><circle r=".6"/><use href="#planeTop"/>`
+    + (/late/.test(cls) ? "" : `<path d="${NET_BODY}" fill="${C.body}"/><path d="${NET_TAIL}" fill="${C.tail}"/>`) + `</svg>${t}</span>`;
   $("#legPlanes").innerHTML = D ? `<div class="k">Expected in</div>${lp("ot", "On time")}${lp("late", "15 minutes late or more")}${lp("late hour", "An hour late or more")}` : lp("", "Aircraft in flight");
   const s = $("#stormStrip"); s.hidden = !(D && D.storm);
   if(!s.hidden) s.innerHTML = `<b>Storm at ${esc(cityName(D.storm.at))}</b><span class="dim">${hhmm(D.storm.from*60)} to ${hhmm((D.storm.from + D.storm.hrs)*60)}</span>`
@@ -415,11 +386,13 @@ function liveStart(dt){ LIVE.dt=dt||0.25; clearInterval(LIVE.timer); LIVE.timer=
 (function(){
   const wrap=$("#mapwrap"), svg=$("#map");
   // A pan that ends over a route or an aircraft must not select it on release.
-  let dragMoved=false;
+  let dragMoved=false, lit=null, pinch=null; const down=new Map();
   const tip=el("div",{class:"tip"}); tip.hidden=true; wrap.appendChild(tip);
   svg.addEventListener("mousemove",e=>{
     const t=e.target;
     const pl=t.closest && t.closest(".plane");
+    const over=t.classList.contains("dot") && !mapSel && !$("#mStation").value ? t.dataset.c : null;
+    if(over!==lit){ lit=over; if(!mapSel && !$("#mStation").value) lightRoutes(lit); }
     if(pl){
       const fn=+pl.dataset.fn, a=airborne(liveClock()).find(x=>x.f.fn===fn);
       if(a){ const f=a.f;
@@ -447,8 +420,8 @@ function liveStart(dt){ LIVE.dt=dt||0.25; clearInterval(LIVE.timer); LIVE.timer=
     tip.style.left=Math.min(r.width-260, e.clientX-r.left+14)+"px";
     tip.style.top=Math.max(4, e.clientY-r.top-12)+"px";
   });
-  svg.addEventListener("mouseleave",()=>{tip.hidden=true;});
-  $("#liveOn").onchange=e=>{ LIVE.on=e.target.checked; drawPlanes(); };
+  svg.addEventListener("mouseleave",()=>{ tip.hidden=true; if(lit){ lit=null; lightRoutes(null); } });
+  $("#liveOn").onchange=e=>{ LIVE.on=e.target.checked; drawPlanes(); wakeNet(); };
   $("#liveLate").onchange=()=>guard(paintMapDay);
   $("#liveNow").onclick=()=>{ LIVE.clock=null; drawPlanes(); };
   $("#liveSpeed").onchange=e=>{ LIVE.speed=+e.target.value;
@@ -460,7 +433,7 @@ function liveStart(dt){ LIVE.dt=dt||0.25; clearInterval(LIVE.timer); LIVE.timer=
     if(pl){ const fn=+pl.dataset.fn;
       LIVE.sel = LIVE.sel===fn ? null : fn;
       if(mapMkt){ mapMkt=null; drawMap(); }
-      mapSel=null; drawMapSide();
+      if(mapSel){ mapSel=null; lit=null; drawMap(); } else drawMapSide();
       if(LIVE.sel && innerWidth<=760) $("#mapside").scrollIntoView({behavior:"smooth", block:"nearest"});
       drawPlanes(); return; }
     if(e.target.classList.contains("archit")){       // the panel says it all; a tap leaves no stray hover tip
@@ -469,29 +442,39 @@ function liveStart(dt){ LIVE.dt=dt||0.25; clearInterval(LIVE.timer); LIVE.timer=
     else if(e.target.tagName==="svg"){ mapSel=null; mapMkt=null; drawMap(); }
   });
   svg.addEventListener("wheel",e=>{
-    if(!VIEW) return; e.preventDefault();
-    const r=svg.getBoundingClientRect(), fx=(e.clientX-r.left)/r.width, fy=(e.clientY-r.top)/r.height;
-    const k=e.deltaY>0?1.12:1/1.12;
-    const nw=Math.max(2,Math.min(260,VIEW.w*k)), nh=VIEW.h*(nw/VIEW.w);
-    VIEW.x+=(VIEW.w-nw)*fx; VIEW.y+=(VIEW.h-nh)*fy; VIEW.w=nw; VIEW.h=nh; applyView();
+    if(!VIEW) return; e.preventDefault(); const p=at(e);
+    guard(()=>zoomNet(Math.pow(1.0016,-e.deltaY*(e.deltaMode===1?30:1)),p[0],p[1]));
   },{passive:false});
   // Capture the pointer only once the press has become a drag. Capturing on the
   // press itself retargeted every mouse click to the map background, so clicking
   // a route or an aircraft cleared the selection instead of making one.
-  svg.addEventListener("pointerdown",e=>{ dragMoved=false; if(e.target.classList.contains("dot")) return;
+  const at=e=>{ const r=svg.getBoundingClientRect(); return [e.clientX-r.left,e.clientY-r.top]; };
+  const spread=()=>{ const [a,b]=[...down.values()]; return {d:Math.max(20,Math.hypot(a[0]-b[0],a[1]-b[1])), m:[(a[0]+b[0])/2,(a[1]+b[1])/2]}; };
+  svg.addEventListener("pointerdown",e=>{
+    if(e.isPrimary) down.clear(); down.set(e.pointerId,at(e));
+    if(down.size===2){                             // a second finger: a pinch, and never a tap
+      dragMoved=true; mapDrag=null; pinch=spread(); for(const id of down.keys()) try{ svg.setPointerCapture(id); }catch(_){} return; }
+    dragMoved=false; if(!VIEW || performance.now()<NET.hold || e.target.classList.contains("dot")) return;
+    if(NET.fly) NET.fly=null;
     mapDrag={x:e.clientX,y:e.clientY,vx:VIEW.x,vy:VIEW.y,id:e.pointerId}; });
-  svg.addEventListener("pointermove",e=>{ if(!mapDrag) return;
+  svg.addEventListener("pointermove",e=>{
+    if(down.has(e.pointerId)) down.set(e.pointerId,at(e));
+    if(pinch && down.size===2){ const n=spread(), k=netFrame().k; VIEW.x-=(n.m[0]-pinch.m[0])/k; VIEW.y-=(n.m[1]-pinch.m[1])/k; const by=n.d/pinch.d; pinch=n; guard(()=>zoomNet(by,n.m[0],n.m[1])); return; }
+    if(!mapDrag) return;
     if(!e.buttons){ end(); return; }               // released outside the map before it was a drag
     if(!dragMoved){
       if(Math.abs(e.clientX-mapDrag.x)+Math.abs(e.clientY-mapDrag.y)<=5) return;
       dragMoved=true; svg.classList.add("drag"); svg.setPointerCapture(mapDrag.id);
     }
-    const r=svg.getBoundingClientRect();
-    VIEW.x=mapDrag.vx-(e.clientX-mapDrag.x)/r.width*VIEW.w;
-    VIEW.y=mapDrag.vy-(e.clientY-mapDrag.y)/r.height*VIEW.h; applyView(); });
-  const end=()=>{ mapDrag=null; svg.classList.remove("drag"); };
+    const k=netFrame().k;
+    VIEW.x=mapDrag.vx-(e.clientX-mapDrag.x)/k;
+    VIEW.y=mapDrag.vy-(e.clientY-mapDrag.y)/k; applyView(); });
+  const end=e=>{ mapDrag=null; pinch=null; if(e) down.delete(e.pointerId); svg.classList.remove("drag"); };
   svg.addEventListener("pointerup",end); svg.addEventListener("pointercancel",end);
-  $("#mIn").onclick=()=>{ if(APV){ zoomAirport(1.35); wakeAirport(); return; } VIEW.x+=VIEW.w*.09; VIEW.y+=VIEW.h*.09; VIEW.w*=.82; VIEW.h*=.82; applyView(); };
-  $("#mOut").onclick=()=>{ if(APV){ zoomAirport(1/1.35); wakeAirport(); return; } VIEW.x-=VIEW.w*.11; VIEW.y-=VIEW.h*.11; VIEW.w/=.82; VIEW.h/=.82; applyView(); };
-  $("#mFit").onclick=()=>{ fitView(true); applyView(); };
+  $("#mIn").onclick=()=>{ if(APV){ zoomAirport(1.35); wakeAirport(); return; } stepIn(1.6); };
+  $("#mOut").onclick=()=>{ if(APV){ zoomAirport(1/1.35); if(APV.climb>.4) closeAirport(true); else wakeAirport(); return; } stepIn(1/1.6); };
+  // A button's step glides there. Close in on an airport it goes down into it.
+  function stepIn(k){ if(!VIEW || performance.now()<NET.hold) return; if(NET.fly) VIEW=NET.fly.to; const was=Object.assign({},VIEW); guard(()=>zoomNet(k)); if(!NET.fly && !APV){ const to=VIEW; VIEW=was; flyView(to,200); } }
+  $("#mFit").onclick=()=>{ const was=VIEW; fitView(true); const to=VIEW; if(was){ VIEW=was; flyView(to,520); } else applyView(); };
+  if("ResizeObserver" in window) new ResizeObserver(()=>{ if(VIEW && !APV){ restyle(); NET.labs=null; wakeNet(); } }).observe(svg);
 })();
