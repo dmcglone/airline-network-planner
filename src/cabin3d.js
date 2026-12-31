@@ -30,6 +30,12 @@ const CV_WIN = 21, CV_WINY = 41;                        // window spacing, and h
 /* -- shapes -- */
 const cvSmooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a)/(b - a))); return t*t*(3 - 2*t); };
 const cvMesh = () => ({v: [], i: [], n: 0});
+/* Slide the lower part of a shape along z: all of it below `y0`, none above `y1`. */
+function cvShear(M, y0, y1, by){
+  for(let i = 0; i < M.v.length; i += 9){ const y = M.v[i+1], t = Math.max(0, Math.min(1, (y1 - y)/(y1 - y0))); M.v[i+2] += by*t;
+    if(t > 0 && t < 1){ const n = cvUnit([M.v[i+3], M.v[i+4] + by/(y1 - y0)*M.v[i+5], M.v[i+5]]); for(let k = 0; k < 3; k++) M.v[i+3+k] = n[k]; } }
+  return M;
+}
 /* Add a grid of triangles whose normals are worked out from their own faces. */
 function cvAdd(M, pts, tris, mat, uv, turn){
   const N = pts.map(() => [0, 0, 0]);
@@ -48,10 +54,10 @@ function cvAdd(M, pts, tris, mat, uv, turn){
 }
 /* A box with rounded edges: centre, size, radius, material. `o.fn` bends it,
    `o.n` is how finely each side is cut so that a bend has something to bend. */
-let cvLod = 0;                                          // how simple a copy to cut: 0 close to, 1 a few rows off, 2 in the distance
+let cvLod = 0;                                          // how simple a copy to cut: 0 close to, 1 a few rows off, 2 and 3 further down the cabin
 function cvBox(M, cx, cy, cz, w, h, d, r, mat, o){
   o = o || {};
-  const half = [w/2, h/2, d/2], k = cvLod > 1 ? 1 : Math.min(3 - cvLod, o.k || 2), n = (o.n || [1, 1, 1]).map(v => Math.ceil(v/[1, 2, 4][cvLod])), ax = [], inn = [];
+  const half = [w/2, h/2, d/2], k = cvLod > 1 ? 1 : cvLod ? o.k > 2 ? 2 : 1 : o.k || 2, n = (o.n || [1, 1, 1]).map(v => Math.ceil(v/[1, 2, 4, 6][cvLod])), ax = [], inn = [];
   half.forEach((H, a) => {
     const R = Math.min(r, H*0.98), q = H - R, l = []; inn[a] = q;
     for(let j = k; j > 0; j--) l.push(-(q + R*Math.tan(j/k*Math.PI/4)));
@@ -113,23 +119,28 @@ const CV_SEW = {none:0, swept:1, seat:2, head:3, tucks:4, channels:5, tweed:6}; 
 const cvSewn = (mat, sew) => mat + 32*CV_SEW[sew];
 const cvFull = (v, k) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(v), k)), 0.45);   // 1 in the middle, 0 at the edge
 function cvSteps(n, cuts){                              // -1 to 1, closer together where the edge rolls over
-  const out = [], m = cvLod > 1 ? n > 9 ? 2 : 1 : Math.ceil(n/(1 + cvLod));
+  const out = [], m = cvLod > 2 ? n > 9 ? 2 : 1 : cvLod > 1 ? n > 9 ? 4 : 2 : Math.ceil(n/(1 + cvLod));
   for(let i = 0; i <= m; i++) out.push(-0.86 + 1.72*i/m);
-  for(const e of [[0.94, 0.985, 1], [0.96, 1], [1]][cvLod]) out.push(e, -e);
+  for(const e of [[0.94, 0.985, 1], [0.95, 1], [0.95, 1], [1]][cvLod]) out.push(e, -e);
   for(const c of cuts || []) out.push(c);
   return out.sort((a, b) => a - b).filter((v, i, l) => !i || v - l[i-1] > 0.004);
 }
+/* How big a round corner is, as a share of the most there is room for, from how
+   round it is asked to be: 0 is square and 1 a half circle. */
+const cvCorner = c => c ? (1 - Math.sqrt(1 - c/2))/0.2929 : 0;
 /* `w` by `h` inches, `front` and `back` how far it swells either way, `k` how
    square its section is, `arch` and `foot` how round the top and bottom corners
-   are. `cuts` are heights where the cover changes, one more in `mats` than in
+   are. Each row of points is as wide as the outline at its height, and there are
+   extra rows where a corner turns, so a corner is a curve and never a point. `cuts` are heights where the cover changes, one more in `mats` than in
    `cuts`. `d(x, y)` adds a shape of its own and `put([x, y, depth])` stands it
    in the seat. `welt` is a sewn cord round the edge: [thickness, material]. */
 function cvPad(M, o){
   const W = o.w/2, H = o.h/2, R = Math.min(W, H), k = o.k || 5, kt = o.kt || k, cuts = o.cuts || [], mats = o.mats || [o.mat];
-  const S = cvSteps(o.nx || 8), T = cvSteps(o.ny || 8, cuts.map(c => c/H));
-  const flat = (s, t) => {
-    const x = s*W, y = t*H, c = y > 0 ? o.arch || 0 : o.foot || 0, qx = Math.max(0, (Math.abs(x) - (W-R))/R), qy = Math.max(0, (Math.abs(y) - (H-R))/R);
-    return [Math.sign(x)*(Math.min(Math.abs(x), W-R) + R*qx*Math.sqrt(1 - c*qy*qy/2)), Math.sign(y)*(Math.min(Math.abs(y), H-R) + R*qy*Math.sqrt(1 - c*qx*qx/2))]; };
+  const ra = R*cvCorner(o.arch), rf = R*cvCorner(o.foot), turns = [];
+  for(const [r, g] of [[ra, 1], [rf, -1]]) if(r > 0.15) for(let i = 0, q = Math.min([6, 4, 3, 2][cvLod], Math.ceil(r*1.2) + 1); i < q; i++) turns.push(g*(H - r + r*Math.sin(i/q*Math.PI/2))/H);
+  const S = cvSteps(o.nx || 8), T = cvSteps(o.ny || 8, [...cuts.map(c => c/H), ...turns]);
+  const flat = (s, t) => { const y = t*H, r = y > 0 ? ra : rf, e = Math.max(0, Math.abs(y) - (H - r));
+    return [s*(W - r + Math.sqrt(Math.max(0, r*r - e*e))), y]; };
   const at = (s, t, dep) => { const [x, y] = flat(s, t), e = cvFull(s, k)*cvFull(t, kt);
     return [x, y, dep*e + (dep > 0 && o.d ? o.d(x, y)*Math.min(1, e*1.25) : 0)]; };
   const sheet = (rows, dep, mat) => { const pts = [], uv = [], tris = [], n = S.length;
@@ -137,7 +148,7 @@ function cvPad(M, o){
     for(let r = 0; r < rows.length - 1; r++) for(let i = 0; i < n - 1; i++){ const a = r*n + i; tris.push([a, a+1, a+n+1], [a, a+n+1, a+n]); }
     cvAdd(M, pts, tris, mat, uv, o.turn); };
   let from = 0;
-  mats.forEach((mat, i) => { const c = i < cuts.length ? cuts[i]/H : 2, to = i < cuts.length ? T.findIndex(t => t >= c - 0.004) : T.length - 1;
+  mats.forEach((mat, i) => { const c = i < cuts.length ? cuts[i]/H : 2, to = i < cuts.length ? T.findIndex(t => t >= c - 0.0045) : T.length - 1;
     sheet(T.slice(from, to + 1), o.front, mat); if(o.back) sheet(T.slice(from, to + 1), -o.back, (o.backs || mats)[i]); from = to; });
   if(o.welt && cvLod < 2){
     const [r, mat] = o.welt, rim = [...S.map(s => [s, 1]), ...T.slice(0, -1).reverse().map(t => [1, t]), ...S.slice(0, -1).reverse().map(s => [s, -1]), ...T.slice(1).map(t => [-1, t])];
@@ -147,8 +158,8 @@ function cvPad(M, o){
 }
 /* A headrest between two wings that fold forward to hold a sleeping head. */
 function cvWings(M, w, h, o){
-  const m = CV_MAT, half = w*0.33, fold = p => { const a = Math.abs(p[0]) - half; if(a > 0){ const e = Math.min(a, 2)*0.5 + Math.max(0, a - 2); p[2] += e*0.86; p[0] -= Math.sign(p[0])*(a - e)*0.12 + Math.sign(p[0])*e*0.42; } return o.put(p); };
-  cvPad(M, {w, h, front:0.35, back:1.15, k:14, kt:9, arch:0.5, foot:0.62, nx:18, ny:5, mats:[o.wing], put:fold, turn:o.turn, welt:[0.17, o.edge || m.trim]});
+  const m = CV_MAT, half = w*0.33, fold = p => { const a = Math.abs(p[0]) - half; if(a > 0){ const e = a*a/(a + 1.6); p[2] += e*0.86; p[0] -= Math.sign(p[0])*(a - e)*0.12 + Math.sign(p[0])*e*0.42; } return o.put(p); };
+  cvPad(M, {w, h, front:0.35, back:1.15, k:14, kt:9, arch:0.66, foot:0.8, nx:18, ny:5, mats:[o.wing], put:fold, turn:o.turn, welt:[0.17, o.edge || m.trim]});
   cvPad(M, {w:w*0.7, h:h*0.97, front:2.5, back:0.2, k:4.4, kt:3.4, arch:0.36, foot:0.36, nx:14, ny:9, mats:[cvSewn(m.accent, "head")], turn:o.turn,
     d:(x) => 0.5*Math.pow(Math.abs(x)/(w*0.35), 3), put:p => { p[2] += 0.3; return o.put(p); }});
 }
@@ -191,9 +202,9 @@ function cvEconSeat(M, x, slim, screen, vary){
   part(31.6, 16.9, 31.6, 0.4, 1.1, m.shell, {k:9, kt:14, arch:0.66, foot:0.1, nx:6, ny:8});
   if(cvLod < 2){ part(38.9, 14.2, 12.6, 1.3, 0.35, m.tray, {arch:0.34}); part(34.1, 12, 1.7, 1.5, 0.3, m.dark);
     cvBox(M, x - 2.2, 34.6, 1.9, 6, 2.4, 0.12, 0.05, m.card, {fn:lean}); cvBox(M, x + 2.6, 34.5, 2, 5.6, 2, 0.12, 0.05, m.accent, {fn:lean}); }
-  part(28.4, 15.4, 8, 1.35, 0.8, m.tray, {welt:[0.1, m.dark]});
+  if(cvLod < 3) part(28.4, 15.4, 8, 1.35, 0.8, m.tray, {welt:[0.1, m.dark]});
   if(cvLod < 2){ part(28.8, 2.9, 2.9, 2, 0.3, m.shell, {arch:1, foot:1}); cvBox(M, x, 28.8, 2.5, 0.6, 2, 0.5, 0.22, m.metal, {fn:lean}); }
-  part(20, 14.6, 6.6, 0.9, 0.7, m.dark);
+  if(cvLod < 3) part(20, 14.6, 6.6, 0.9, 0.7, m.dark);
   if(screen) cvScreen(M, x, 40.2, 1.75, 12.2, 7.4, null, lean);
 }
 /* A screen set in the back of something: a dark frame and a lit picture. */
@@ -205,32 +216,30 @@ function cvScreen(M, x, y, z, w, h, turn, fn){
 }
 /* The wide seat: a recliner on a closed base, with a leg rest. */
 function cvWideSeat(M, x, w, o){
-  const m = CV_MAT, turn = o.turn, hw = w/2, tweed = o.bare, body = tweed ? m.tweed : m.leather, sew = tweed ? "tweed" : o.sew || "swept", yc = 33.6, T = 3.6;
+  const m = CV_MAT, turn = o.turn, hw = w/2, tweed = o.bare, body = tweed ? m.tweed : m.leather, sew = tweed ? "tweed" : o.sew || "swept", H = tweed ? 31 : 34.5, yc = tweed ? 31.4 : 33.6, T = 3.6, cap = 6.6;
   const lean = p => { p[2] += Math.max(0, p[1] - 18)*0.25; return p; };
   cvBox(M, x, 6.2, -9, w - 1, 11, 17, 1, m.dark, {turn});
   const top = cvCushion(M, x, w, 20.8, 15.6, {mat:tweed ? m.tweed : m.cushion, sew:tweed ? "tweed" : "seat", up:3.4, down:3, turn, welt:[0.2, m.piping]});
   cvPad(M, {w:w - 1.4, h:11.6, front:1.9, back:1, k:6, kt:4, arch:0.3, foot:0.34, nx:8, ny:8, mats:[cvSewn(tweed ? m.tweed : m.cushion, tweed ? "tweed" : "none")], turn,
     put:p => [x + p[0], 9.4 + p[1], -20.4 - p[2] - (p[1])*0.12]});
   const put = p => lean([x + p[0]*(1 - 0.04*cvSmooth(0, 16, p[1])), yc + p[1], -p[2] - 0.4]);
-  cvPad(M, {w, h:34.5, front:T, back:2.2, k:6, kt:9, arch:0.42, foot:0.1, nx:12, ny:18, mats:[cvSewn(body, sew)], turn, put, welt:[0.3, m.piping],
-    d:(a, b) => { const u = a/hw; return 1.3*Math.exp(-Math.pow((b + 9)/5.5, 2))*(1 - 0.5*u*u) + 1.5*Math.pow(Math.abs(u), 5)*(1 - 0.5*cvSmooth(0, 14, b)) - 0.5*Math.exp(-Math.pow((b - 1)/6, 2) - u*u*2.2); }});
-  if(tweed){                                            // a half-moon pillow, hung from the top by a strap
-    cvPad(M, {w:w*0.74, h:9, front:2.9, back:0.2, k:3.4, kt:2.8, arch:0.95, foot:0.3, nx:12, ny:10, mats:[cvSewn(m.accent, "none")], turn, welt:[0.16, m.piping], put:p => put([p[0], p[1] + 11.4, p[2] + T - 0.1])});
-    if(cvLod < 2) cvBox(M, x, 0, 0, 1.6, 3.6, 0.2, 0.08, m.strap, {turn, fn:p => { const q = put([p[0] - x, p[1] + 6, 3.9 + p[2]]); p[0] = q[0]; p[1] = q[1]; p[2] = q[2]; }});
-  } else cvWings(M, w*0.96, 8.8, {wing:m.leather, turn, put:p => put([p[0], p[1] + 12.6, p[2] + T + 0.2])});
+  cvPad(M, {w, h:H, front:T, back:2.2, k:6, kt:9, arch:tweed ? 0.93 : 0.42, foot:0.1, nx:12, ny:18, cuts:tweed ? [cap] : [], mats:[cvSewn(body, sew), ...(tweed ? [cvSewn(m.accent, "head")] : [])], turn, put, welt:[0.3, m.piping],
+    d:(a, b) => { const u = a/hw; return 1.3*Math.exp(-Math.pow((b + 9)/5.5, 2))*(1 - 0.5*u*u) + 1.5*Math.pow(Math.abs(u), 5)*(1 - 0.5*cvSmooth(0, 14, b)) - 0.5*Math.exp(-Math.pow((b - 1)/6, 2) - u*u*2.2) + (tweed ? 2.2*cvSmooth(cap - 0.2, cap + 2.2, b)*(1 - 0.35*u*u) - 0.7*Math.exp(-Math.pow((b - cap)/0.5, 2)) : 0); }});
+  if(!tweed) cvWings(M, w*0.96, 8.8, {wing:m.leather, turn, put:p => put([p[0], p[1] + 12.6, p[2] + T + 0.2])});
   cvBelt(M, x, hw - 0.8, top, o.vary || 0.4, turn);
   if(o.shell){
     // One sheet, bent round behind the seat and forward either side of the head.
-    const H = o.top || 52, b = hw + 1.2, R = 4, bend = p => {
+    const H = o.top || 52, b = hw + 1.2, R = 4, foot = p => { p[2] -= 5.5*Math.max(0, Math.min(1, (36 - p[1])/26)); };   // in at the foot, for the knees behind
+    const bend = p => {
       const s = p[0] - x, a = Math.abs(s), t = p[2] - 7.4, g = Math.sign(s), low = b - R;
       if(a > low){ const e = a - low, q = Math.min(Math.PI/2, e/R), f = Math.max(0, e - R*Math.PI/2);
         p[0] = x + g*(low + (R + t)*Math.sin(q)); p[2] = 7.4 - R + (R + t)*Math.cos(q) - f;
         if(p[1] > 30) p[1] -= (p[1]-30)/(H-26)*f*0.55; }
-      p[2] += Math.max(0, p[1]-24)*0.05; };
+      p[2] += Math.max(0, p[1]-24)*0.05; foot(p); };
     cvBox(M, x, H/2 + 4, 7.4, 2*(b + 13), H - 8, 1.3, 0.6, m.suite, {turn, n:[34,12,1], fn:bend});
     cvBox(M, x, H + 0.15, 7.4, 2*(b + 12.6), 0.7, 1.7, 0.32, m.trim, {turn, n:[34,1,1], fn:bend});
     if(o.screen) cvScreen(M, x, 39, 8.9, 15.6, 9.6, turn);
-    cvBox(M, x, 24, 8.7, 16, 9, 1, 0.45, m.dark, {turn});
+    cvBox(M, x, 26, 8.5, 16, 9, 0.9, 0.4, m.dark, {turn, n:[1,4,1], fn:foot});
   } else if(!o.bare){
     const rear = (y, z) => p => lean([x + p[0], y + p[1], z + p[2]]);
     cvPad(M, {w:w - 0.4, h:33, front:1.6, k:9, kt:12, arch:0.42, foot:0.1, nx:6, ny:8, mats:[m.suite], turn, put:rear(33, 1.6), welt:[0.22, m.trim]});
@@ -239,7 +248,16 @@ function cvWideSeat(M, x, w, o){
   }
 }
 /* A group of seats bolted together: `n` of them in one design. */
-function cvGroup(style, n, slim, screen, vary){
+/* A wide seat and its share of the armrests, in inches. Two a side fill the space
+   economy puts three in, so the consoles between them are broad. A body too
+   narrow for that (`B`, `n` across) shares out what there is beside the aisle.
+   The end consoles stand 1.2 in proud of their share, on both sides. */
+const cvWideSpare = (B, n, u) => 2*B.W - 4.8 - Math.max(17.5, B.aisle - 2) - n*u;
+function cvWideUnit(style, B, n){
+  const want = style.cabin === "F" ? 30 : 28.4;
+  return B ? Math.min(want, cvWideSpare(B, n, 0)/n) : want;
+}
+function cvGroup(style, n, slim, screen, vary, each){
   const M = cvMesh(), m = CV_MAT, v = i => (0.37 + (vary || 0)*0.29 + i*0.413) % 1;
   if(style.kind === "standard"){
     const w = n*CV_UNIT + 1.8, xs = Array.from({length:n}, (_, i) => (i - (n-1)/2)*CV_UNIT);
@@ -249,20 +267,20 @@ function cvGroup(style, n, slim, screen, vary){
       const droop = p => { const f = Math.max(0, -p[2] - 11.5); p[1] -= f*f*0.06; };
       cvBox(M, x, 24.1, -8.4, 1.7, 1.7, 15.4, 0.7, m.arm, {n:[1,1,10], fn:droop});
       cvBox(M, x, 25.3, -9, 2.2, 1.2, 14.6, 0.58, m.cap, {n:[1,1,10], k:3, fn:droop});
-      cvBox(M, x, 20.2, -1.7, 1.5, 9.4, 2.8, 0.7, m.arm);
+      if(cvLod < 3) cvBox(M, x, 20.2, -1.7, 1.5, 9.4, 2.8, 0.7, m.arm);
       // the end of the row is closed in by a panel that sweeps back to the leg
       if(end) cvBox(M, x + out*0.25, 17.6, -8.6, 1.2, 12.6, 15.4, 0.55, m.arm, {n:[1,8,8], fn:p => { const t = Math.max(0, (23.6 - p[1])/12), f = Math.max(0, -p[2] - 3)/13; p[2] += t*t*f*8.5; }});
-      else cvBox(M, x, 16.4, -6.5, 1.1, 4, 11.5, 0.5, m.dark);
+      else if(cvLod < 3) cvBox(M, x, 16.4, -6.5, 1.1, 4, 11.5, 0.5, m.dark);
     }
-    for(const z of [-4.5, -13.5]) cvBox(M, 0, 12.2, z, w - 3, 1.7, 1.7, 0.8, m.metal);
-    cvBox(M, 0, 4.4, -15.6, w - 6, 0.9, 0.9, 0.42, m.metal);      // keeps the bag under the seat ahead
+    if(cvLod < 3) for(const z of [-4.5, -13.5]) cvBox(M, 0, 12.2, z, w - 3, 1.7, 1.7, 0.8, m.metal);
+    if(cvLod < 3) cvBox(M, 0, 4.4, -15.6, w - 6, 0.9, 0.9, 0.42, m.metal);      // keeps the bag under the seat ahead
     for(const x of n > 1 ? [-w*0.27, w*0.27] : [0]){
       cvBox(M, x, 6.4, -3, 1.5, 12, 2, 0.6, m.metal, {n:[1,3,1], fn:p => { p[2] += (12.4 - p[1])*0.28; }});
       cvBox(M, x, 6.4, -14, 1.5, 12, 1.8, 0.6, m.metal, {n:[1,3,1], fn:p => { p[2] -= (12.4 - p[1])*0.1; }});
-      cvBox(M, x, 0.7, -7, 1.7, 1.2, 22, 0.4, m.metal);
+      if(cvLod < 3) cvBox(M, x, 0.7, -7, 1.7, 1.2, 22, 0.4, m.metal);
     }
   } else {
-    const club = style.cabin === "F", w = club ? 21 : 19, arm = club ? 6 : 4.4, u = w + arm;
+    const club = style.cabin === "F", u = each || cvWideUnit(style), w = Math.min(style.wide, u - 4), arm = u - w;
     for(let i = 0; i < n; i++) cvWideSeat(M, (i - (n-1)/2)*u, w, {screen, shell: style.id === "shell", sew: style.id === "shell" ? "channels" : "swept", vary: v(i)});
     for(let i = 0; i <= n; i++){
       const x = (i - n/2)*u, mid = i > 0 && i < n, aw = mid ? arm - 0.6 : arm*0.62, ax = mid ? x : x + (i ? -1 : 1)*(arm - aw)/2;
@@ -270,7 +288,7 @@ function cvGroup(style, n, slim, screen, vary){
       cvBox(M, ax, 15.6, -10.2, aw, 18, 20.6, 0.8, m.suite, {n:[1,6,8], fn:slope});
       cvBox(M, ax, 13.2, -10.3, aw + 0.35, 1.7, 21, 0.4, m.trim); cvBox(M, ax, 6.4, -9.8, aw - 0.3, 12, 19, 0.7, m.dark);
       if(mid && club){ cvBox(M, ax, 25.2, -8.4, aw + 0.2, 1.7, 17, 0.7, m.cap, {k:3, n:[1,1,8], fn:slope});
-        cvBox(M, ax, 23.4, -21.6, aw + 5, 0.9, 7.4, 0.42, m.stone, {k:3}); cvBox(M, ax, 22.7, -21.6, aw + 5.3, 0.7, 7.7, 0.32, m.trim); }
+        cvBox(M, ax, 23.4, -20.4, aw + 5, 0.9, 5.8, 0.42, m.stone, {k:3}); cvBox(M, ax, 22.7, -20.4, aw + 5.3, 0.7, 6.1, 0.32, m.trim); }
       else cvBox(M, ax, 25.2, -9.4, aw + 0.1, 1.8, 18.4, 0.8, m.cap, {k:3, n:[1,1,8], fn:slope});
     }
   }
@@ -280,69 +298,96 @@ function cvGroup(style, n, slim, screen, vary){
    aisle. x runs from the aisle edge (0) to the wall (`band`), z from the front of
    its row. The angle is the one that finds a 74 in bed in the space there is, so
    a narrower body turns its suites further forward. Neighbours share a wall and
-   stand one pitch apart. Returns how the suite is turned as well as its shape. */
+   stand one pitch apart. Returns how the suite is turned as well as its shape.
+
+   Turned like this, a suite leans past the end of its row at the window. The
+   layout keeps SEAT_KIND.lieflat.runout for that behind the last one, so the seat
+   stands against the forward wall, straight behind its footwell, with the table
+   on the other side. Of the last suite only the table's corner would go past, and
+   it stops at the wall there, as the first one stops at the wall ahead. */
+const CV_SHIFT = -9;                                    // how far ahead of its row a suite starts at the aisle
 function cvSuiteAt(band){
-  const sn = Math.max(0.5, Math.min(0.86, band/74)), cs = Math.sqrt(1 - sn*sn);
+  const sn = Math.max(0.5, Math.min(0.86, band/72)), cs = Math.sqrt(1 - sn*sn);
   // own axes: z from the head (0) toward the aisle (negative), x from the forward
   // wall aft. A turn and a mirror, so nothing is stretched.
   return {sn, cs, a: Math.asin(sn), turn: (p, dir) => dir ? [-p[0]*cs + p[2]*sn, p[1], p[0]*sn + p[2]*cs]
-    : [band + p[2]*sn - p[0]*cs, p[1], -12 + band*cs/sn + p[2]*cs + p[0]*sn]};
+    : [band + p[2]*sn - p[0]*cs, p[1], CV_SHIFT + band*cs/sn + p[2]*cs + p[0]*sn]};
 }
-const cvSuiteSeat = (S, pitch) => { const wide = pitch*S.sn, w = Math.min(21, wide - 5), x = wide - 2 - w/2;
-  return {wide, w, x, z: (x - w/2)*S.cs/S.sn - 6.5}; };
-function cvSuite(band, pitch, door, screen){
-  const M = cvMesh(), m = CV_MAT, S = cvSuiteAt(band), {sn, cs, turn} = S, cot = cs/sn, high = door ? 50 : 45;
-  const {wide, w, x: sx, z: sz} = cvSuiteSeat(S, pitch), long = band/sn;
+const cvSuiteSeat = (S, pitch) => { const wide = pitch*S.sn, w = Math.min(21, wide - 5), x = 3.4 + w/2;
+  return {wide, w, x, z: (x - w/2)*S.cs/S.sn - 8.5}; };
+/* `from` and `to` are where the suite must stop, front and back, when there is a
+   wall there and no neighbour. */
+function cvSuite(band, pitch, door, screen, from, to){
+  const M = cvMesh(), m = CV_MAT, S = cvSuiteAt(band), {sn, cs} = S, cot = cs/sn, high = door ? 50 : 45, ledge = 32.6;
+  const {wide, w, x: sx, z: sz} = cvSuiteSeat(S, pitch), long = band/sn, z0 = from === undefined ? -1e9 : from, z1 = to === undefined ? 1e9 : to;
+  const keep = p => { p[2] = Math.max(z0, Math.min(z1, p[2])); return p; };
+  const turn = (p, d) => d ? S.turn(p, d) : keep(S.turn(p)), foot = (p, d) => { const q = turn(p, d); if(!d) q[0] = Math.max(q[0], 2.3); return q; };
   const box = (x, y, z, w, h, d, r, mat, o) => cvBox(M, x, y, z, w, h, d, r, mat, Object.assign({turn}, o));
   const pad = (w, h, front, o) => cvPad(M, Object.assign({w, h, front, k:9, kt:9, arch:0.3, foot:0.3, nx:8, ny:8, turn}, o));
-  // the walls either side, dipping toward the aisle, with a bright edge along the top
-  for(const [x, z0] of [[1.2, 0], [wide - 0.8, wide*cot]]){
-    const dip = p => { const t = cvSmooth(z0 - long - 4, z0 - long*0.38, p[2]); if(p[1] > high*0.4) p[1] -= (1 - t)*11*cvSmooth(high*0.4, high, p[1]); };
-    box(x, high/2, z0 - long/2 + 1, 2.4, high, long - 1, 1.15, m.suite, {n:[1,6,28], k:4, fn:dip});
-    box(x, high - 0.02, z0 - long/2 + 1, 0.5, 0.3, long - 3, 0.12, m.trim, {n:[1,1,28], fn:dip});
+  // The walls either side. Below the windows each runs right to the side of the
+  // aircraft. Above, it is tall at the aisle and stops 7 in short of the window in a
+  // round corner, so both of a suite's windows can be seen past the headrest.
+  for(const x of [1.2, wide - 0.8]){
+    const win = x*cot, a = win - (door ? 9 : 7), b = win - 28, c = win - long + 1.5, top = high + 1.4, R = door ? 18 : 11;
+    const round = p => { const e = p[2] - (a - R), u = p[1] - (top - R), l = Math.hypot(e, u); if(e > 0 && u > 0 && l > R){ p[2] -= e - e/l*R; p[1] -= u - u/l*R; } };
+    box(x, ledge/2, win - long/2 + 1, 2.4, ledge, long - 1, 1.1, m.suite);
+    box(x, (ledge - 0.8 + top)/2, (a + b)/2, 2.5, top - ledge + 0.8, a - b, 0.9, m.panel, {k:3, n:[1,10,12], fn:round});
+    box(x, (ledge - 2 + high)/2, (b + c)/2, 2.4, high - ledge + 2, b - c, 1.1, m.suite, {k:3});
+    box(x, high, (b + c)/2, 0.5, 0.3, b - c - 2, 0.12, m.trim);
   }
-  // a shell curved round behind the head, open to the front
-  { const cx = wide/2 + 0.2, rx = wide/2 - 3.4, zc = sz + 1.5, rz = 10.5, N = cvLod > 1 ? 6 : 20, rings = [];
+  // a low surround curved round behind the seat, and the ledge between it and the
+  // side of the aircraft, under the windows
+  { const cx = wide/2 + 0.2, rx = wide/2 - 3.4, zc = sz + 1.5, rz = 10.5, N = [32, 20, 10, 8][cvLod], rings = [], rim = [], tris = [], h = ledge + 0.7;
     for(let i = 0; i <= N; i++){
-      const t = -0.32 + (Math.PI + 0.64)*i/N, c = Math.cos(t), s = Math.sin(t), fwd = Math.max(0, -s), X = cx + rx*Math.sign(c)*Math.pow(Math.abs(c), 0.7), Z = s > 0 ? zc + rz*Math.pow(s, 0.8) : zc - fwd*44, h = high + 1.2 - fwd*5;
-      const l = Math.hypot(c, s*0.8) || 1, nx = c/l, nz = s > 0 ? s*0.8/l : 0;
-      rings.push([[0,14],[0,h-1.2],[.35,h-.35],[1,h],[1.65,h-.35],[2,h-1.2],[2,14]].map(([o, y]) => [X + nx*o, y, Z + nz*o])); }
-    cvLoft(M, rings, m.suite, null, turn); }
-  // padding beside the head and shoulders, in the seat's own cloth
-  for(const [x, dir, z] of [[2, 1, sz + 4], [wide - 1.7, -1, sz + 2]])
-    pad(21, 21, 0.9, {mats:[cvSewn(m.tweed, "none")], welt:[0.14, m.piping], put:p => [x + dir*p[2], high - 13.5 + p[1], z - 8 + p[0]]});
+      const t = Math.PI*i/N, c = Math.cos(t), s = Math.sin(t), X = cx + rx*Math.sign(c)*Math.pow(Math.abs(c), 0.7), Z = zc + rz*Math.pow(Math.max(0, s), 0.8);
+      const l = Math.hypot(c, s*0.8) || 1, nx = c/l, nz = s*0.8/l;
+      rings.push([[0,14],[0,h-1.2],[.35,h-.35],[1,h],[1.65,h-.35],[2,h-1.2],[2,14]].map(([o, y]) => [X + nx*o, y, Z + nz*o]));
+      const px = X + nx*1.6, pz = Z + nz*1.6; rim.push([px, ledge, pz], [px, ledge, Math.max(pz, px*cot + 3)]); }
+    cvLoft(M, rings, m.suite, null, turn);
+    for(let i = 0; i < N; i++){ const a = i*2; tris.push([a, a+2, a+3], [a, a+3, a+1]); }
+    cvAdd(M, rim, tris, m.suite, null, turn); }
   cvWideSeat(M, sx, w, {turn: (p, d) => turn(d ? p : [p[0], p[1], p[2] + sz], d), bare: true, vary: 0.55});
-  // a side table along the forward wall, from the window to the knee
-  const tw = sx - w/2 - 2.6, tl = 40;
+  // a side table by the elbow, from the shell to the knee, with a lamp at its head
+  const tx0 = sx + w/2 + 2.3, tw = wide - 2.4 - tx0;
   if(tw > 3){
-    const tx = 2 + tw/2, tz = tx*cot - tl/2 - 1;
-    box(tx, 12.8, tz, tw, 25.2, tl, 1.4, m.suite, {k:3}); box(tx, 25.4, tz, tw + 0.35, 0.6, tl + 0.4, 0.28, m.trim); box(tx, 26.1, tz, tw + 0.1, 0.9, tl, 0.42, m.stone, {k:3});
-    if(tw > 5){ box(tx, 30.5, tz + 13, 0.9, 8.4, 0.9, 0.42, m.trim); box(tx, 35.4, tz + 13, 3.6, 4.4, 3.6, 1.75, m.lamp, {k:4}); }
+    const tx = tx0 + tw/2, head = sz + 9, tl = 27, tz = head - tl/2;
+    box(tx, 12.4, tz, tw, 24.4, tl, 1.2, m.suite, {k:3}); box(tx, 24.6, tz, tw + 0.35, 0.6, tl + 0.4, 0.28, m.trim); box(tx, 25.3, tz, tw + 0.1, 0.9, tl, 0.42, m.wood, {k:3});
+    { const q = Math.min(tw - 0.6, 6.4); box(tx, 25.8, tz - tl*0.2, q, 0.36, q, q*0.49, m.stone, {k:4}); }
+    if(tw > 5){ const lz = sz - 1; box(tx, 26, lz, 2.8, 0.5, 2.8, 0.24, m.trim, {k:3}); box(tx, 29.6, lz, 0.7, 7.4, 0.7, 0.34, m.trim); box(tx, 34, lz, 3.4, 4.2, 3.4, 1.65, m.lamp, {k:4}); }
   }
-  // the arm on the open side, for the elbow and the belt
+  // the arm on that side, for the elbow and the belt
   box(sx + w/2 + 1.1, 22.8, sz - 9, 2, 3.2, 17, 0.95, m.cap, {k:3});
-  // where the feet go: a padded shelf in a recess, with the screen over it
-  const fx = wide*0.36, fw = wide*0.66, fz = -long + fx*cot + 4;
-  pad(fw - 3, 14.6, 1.7, {back:1.6, k:6, kt:5, mats:[cvSewn(m.tweed, "none")], welt:[0.16, m.piping], put:p => [fx + p[0], 15 + p[2], fz + 9.2 + p[1]]}); box(fx, 6.6, fz + 9, fw - 4, 13, 14, 1, m.dark);
-  box(fx, 23.6, fz + 6, fw, 1.2, 12, 0.55, m.stone, {k:3}); box(fx, 22.8, fz + 6, fw + 0.2, 0.5, 12.2, 0.24, m.trim);
-  box(fx, 33, fz + 0.6, fw, 20, 1.5, 0.7, m.suite, {k:3});
-  if(screen){
-    const a = Math.min(10.5, fw/2 - 1), b = a*0.6, y = 33.4, f = fz + 2.35;
+  // where the feet go: a padded shelf in a recess, with the screen over it. Its
+  // after corner just reaches the side to the aisle, and in a body too narrow for
+  // that it is cut off there.
+  const fw = Math.min(17.4, wide*0.5), fx = 2.4 + fw/2, fz = Math.min(-long*0.7, (3.2 - band)/sn + (2.4 + fw)*cot), at = {turn: foot};
+  pad(fw - 2.4, 14.6, 1.7, {back:1.6, k:6, kt:5, mats:[cvSewn(m.tweed, "none")], welt:[0.16, m.piping], turn:foot, put:p => [fx + p[0], 15 + p[2], fz + 9.2 + p[1]]}); box(fx, 6.6, fz + 9, fw - 3.4, 13, 14, 1, m.dark, at);
+  box(fx, 23.6, fz + 6, fw, 1.2, 12, 0.55, m.stone, {k:3, turn:foot}); box(fx, 22.8, fz + 6, fw + 0.2, 0.5, 12.2, 0.24, m.trim, at);
+  const room = band > 34;                               // a regional jet's half has none for a panel past the feet
+  if(room) box(fx, 33, fz + 0.6, fw, 20, 1.5, 0.7, m.suite, {k:3, n:[8,1,1], turn:foot});
+  if(screen && room){
+    const a = fw/2 - 0.9, b = a*0.6, y = 34, f = fz + 2.35;
     box(fx, y, fz + 1.7, a*2 + 0.9, b*2 + 0.9, 1.1, 0.5, m.dark, {k:3});
     // the suite is a mirror image of how it is drawn here, and so is its screen
     cvQuad(M, [[fx+a, y-b, f], [fx-a, y-b, f], [fx-a, y+b, f], [fx+a, y+b, f]], m.picture, CV_PIC.screen, turn);
   }
   // the aisle side, square to the aisle, with the way in at its after end. Its
   // ends are rounded off, and it wears a line of the airline's colour.
-  const gap = Math.min(20, pitch*0.45), run = pitch - gap, ah = door ? high - 6 : 35;
-  const leaf = (x, z, h, d, t) => {
-    cvBox(M, x, h/2 + 0.5, z, t, h - 1, d, t*0.49, m.suite, {n:[1,3,4], k:4});
-    for(const e of [-1, 1]) cvBox(M, x, h/2, z + e*(d/2 - 1.1), t + 0.12, h - 3, 0.35, 0.06, m.trim);
-    cvBox(M, x, h*0.8, z, t + 0.12, 0.6, d - 2.4, 0.06, m.stripe);
+  const gap = Math.min(20, pitch*0.45), run = pitch - gap, ah = door ? high - 2 : 41;
+  const leaf = (x, a, z, h, t) => { a = Math.max(a, z0); z = Math.min(z, z1); const d = z - a, c = (a + z)/2; if(d < 3) return;
+    cvBox(M, x, h/2 + 0.5, c, t, h - 1, d, t*0.49, m.suite, {n:[1,3,4], k:4});
+    if(d > 6){ cvBox(M, x, (h - 5)/2 + 1.4, c, t + 0.14, h - 7.4, d - 2.6, 0.07, m.wood); cvBox(M, x, h - 5.4, c, t + 0.2, 0.55, d - 2.4, 0.09, m.stripe); cvBox(M, x, 11, c, t + 0.24, 0.5, d - 2.4, 0.1, m.trim); }
+    for(const e of [-1, 1]) cvBox(M, x, h/2, c + e*(d/2 - 1.1), t + 0.2, h - 2.4, 0.5, 0.09, m.trim);
   };
-  leaf(1.1, -12 + run/2, ah, run, 2.1);
-  if(door){ leaf(2.7, -12 + run + gap*0.3, ah - 0.8, gap*0.72, 1.1);
-    cvBox(M, 1.9, 31, -12 + run + gap*0.56, 0.9, 7, 1.3, 0.42, m.trim, {k:3}); }
+  leaf(1.1, CV_SHIFT, CV_SHIFT + run, ah, 2.1);
+  if(door){ leaf(2.7, CV_SHIFT + run - gap*0.06, CV_SHIFT + run + gap*0.66, ah - 0.8, 1.1);
+    cvBox(M, 1.9, 31, CV_SHIFT + run + gap*0.56, 0.9, 7, 1.3, 0.42, m.trim, {k:3}); }
+  // The three-sided spaces left at each end of the cabin are lockers: a lid, and
+  // a side to the aisle. `line` is where a wall of the suite crosses a given z.
+  const line = (x, z) => band + (z - CV_SHIFT - band*cot - x*sn)/cs*sn - x*cs, lid = (pts, y) => { const n = pts.length, up = Math.sign(pts.reduce((k, p, i) => { const q = pts[(i+1)%n]; return k + p[0]*q[1] - q[0]*p[1]; }, 0));
+    cvAdd(M, pts.map(p => [p[0], y, p[1]]), Array.from({length:n-2}, (_, i) => up > 0 ? [0, i+2, i+1] : [0, i+1, i+2]), m.suite); };
+  if(from !== undefined) lid([[line(0, z0), z0], [band + 1.4, z0], [band + 1.4, z0 + (band + 1.4 - line(0, z0))*cot]], 31);
+  if(to !== undefined && to > CV_SHIFT + pitch + 3){ lid([[0.4, CV_SHIFT + pitch], [line(wide, z1), z1], [0.4, z1]], ah - 1.6); leaf(1.1, CV_SHIFT + pitch - 1, z1, ah, 2.1); }
   return M;
 }
 
@@ -373,7 +418,7 @@ function cvTube(M, prof, z0, z1, sign, mat){
 /* One window: a moulded surround standing off the wall, and the pane. On the
    right wall, facing in. */
 function cvWindow(){
-  const M = cvMesh(), N = [36, 28, 16][cvLod], a = 4.7, b = 6.7;
+  const M = cvMesh(), N = [36, 28, 16, 12][cvLod], a = 4.7, b = 6.7;
   const at = (i, g, dep) => { const t = i/N*2*Math.PI, c = Math.cos(t), s = Math.sin(t), e = 0.62;
     return [-dep, CV_WINY + (b+g)*Math.sign(s)*Math.pow(Math.abs(s), e), (a+g)*Math.sign(c)*Math.pow(Math.abs(c), e)]; };
   const ring = (g, d) => Array.from({length:N+1}, (_, i) => at(i, g, d));
@@ -388,8 +433,19 @@ function cvOverhead(B, n){
   const M = cvMesh(), y = 63.4*B.H/86, c = B.W*0.72;
   cvBox(M, c, y, 0, Math.min(15, B.W*0.24), 0.9, 8, 0.4, CV_MAT.tray);
   for(let i = 0; i < n; i++) cvBox(M, c + (i - (n-1)/2)*3.6, y - 0.5, -1.6, 1.7, 0.5, 1.7, 0.24, CV_MAT.lamp);
-  for(let i = 0; i < n; i++) cvBox(M, c + (i - (n-1)/2)*3.6, y - 0.6, 1.8, 1.3, 0.9, 1.3, 0.4, CV_MAT.dark);
+  if(cvLod < 3) for(let i = 0; i < n; i++) cvBox(M, c + (i - (n-1)/2)*3.6, y - 0.6, 1.8, 1.3, 0.9, 1.3, 0.4, CV_MAT.dark);
   return M;
+}
+
+/* What a bulkhead or the end of a galley wears on its two faces: a kick plate, a
+   thin line of the airline's colour, and a metal guard down the aisle corner.
+   They lie almost flat on it, so they look right from as close as you can get.
+   `t` is half its thickness, and the aisle is toward -s. */
+function cvFace(M, w, t, s, top){
+  for(const e of [-1, 1]){
+    cvBox(M, 0, 3.1, e*t, w - 0.8, 5.8, 0.24, 0.1, CV_MAT.tray); cvBox(M, 0, 6.3, e*t, w - 0.8, 0.35, 0.36, 0.12, CV_MAT.trim);
+    cvBox(M, s*2.5, 34, e*t, w - 7, 0.7, 0.2, 0.08, CV_MAT.stripe);
+    cvBox(M, -s*(w/2 - 0.35), (top - 8)/2, e*(t - 0.2), 1, top - 8, 0.7, 0.3, CV_MAT.trim, {k:3, n:[1,16,1]}); }
 }
 
 /* Everything in one aircraft: which shapes, and where each stands. Kept apart
@@ -407,32 +463,41 @@ function cvScene(f, L){
     if(!sets.has(key)) sets.set(key, {key, make, at: [], cast: cast !== false, many: false});
     sets.get(key).at.push(x, y, z, (flip ? -1 : 1)*(1 + (seed || 0)));
   };
-  const slim = seatStyleOf(g, "Y").id === "slim", seen = {};
+  const slim = seatStyleOf(g, "Y").id === "slim", seen = {}, walls = [];
+  // A bulkhead stands where First ends. The one ahead of a cabin takes the place
+  // of the seat backs that would be there, so its front row has the same room.
+  const back = {standard: 4, recliner: 4.6, lieflat: 0};
   let drawn = 0;
-  for(const r of L.rows){
+  for(const [ri, r] of L.rows.entries()){
     const st = seatStyleOf(g, r.c), scr = hasScreens(g, r.c), [l, rt] = smSplit(r.abreast);
     const left = Math.min(l, r.seats), right = r.seats - left;
     let ends = null;                                     // where the seats stop either side of the aisle
     if(st.kind === "lieflat"){
-      const make = b => () => cvSuite(b, r.pitch, st.id === "door", scr);
+      const was = L.rows[ri-1], next = L.rows[ri+1], first = !was || was.x + was.pitch < r.x - 1, end = r.x + r.pitch;
+      const last = !next || next.kind !== "lieflat" || next.x > end + 1;
+      // what is behind the last suite: a unit or a door, or the next cabin's wall
+      const stop = last ? Math.min(...L.blockers.map(k => k.a >= end - 1 ? k.a + 0.6 : 1e9), next && next.kind !== "lieflat" ? next.x - back[next.kind] - 1.2 : 1e9, end + 16, len + 0.6) : 0;
+      const a = first ? -0.6 : undefined, z = last ? stop - r.x : undefined;
+      if(last && next && next.kind !== "lieflat" && !L.blockers.some(k => k.a >= end - 1 && k.a <= next.x)) walls.push([stop + 0.6, 0, 0, 1]);
+      const make = b => () => cvSuite(b, r.pitch, st.id === "door", scr, a, z);
       for(const [n, band, side, i0] of [[left, bandL, -1, 0], [right, bandR, 1, 1]]) if(n){
         const b = band + gap - 1.5, x = side*(B.W - 1.5 - b);
-        put(`suite${st.id}${b.toFixed(1)}p${r.pitch}s${+scr}`, make(b), x, 0, r.x, side < 0); drawn++;
+        put(`suite${st.id}${b.toFixed(1)}p${r.pitch}s${+scr}${first ? "a" : ""}${last ? "z" + z.toFixed(1) : ""}`, make(b), x, 0, r.x, side < 0); drawn++;
         // the passenger's eyes: at the headrest, looking down the bed
         const S = cvSuiteAt(b), q = cvSuiteSeat(S, r.pitch), e = S.turn([q.x, 45, q.z - 2]);
         seats.push({id: r.num + smLetter(r.abreast, i0), row: r, i: i0, eye: [x + side*e[0], 45, r.x + e[2]], yaw: Math.PI + side*S.a*0.96});
       }
     } else {
       const edge = {};
-      const std = st.kind === "standard", club = st.cabin === "F", u = std ? CV_UNIT : club ? 27 : 23.4;
+      const std = st.kind === "standard", u = std ? CV_UNIT : cvWideUnit(st, B, r.abreast);
       const z = r.x + r.pitch - (std ? 8.4 : 9.6);
       for(const [n, full, band, side, i0] of [[left, l, bandL, -1, 0], [right, rt, bandR, 1, l]]) if(n){
         const w = k => k*u + (std ? 1.8 : 0), c = side*(B.W - gap - band/2);
         // a short row keeps the seats nearest seat A's side, as the seatmap does
-        const x = (w(full) > band ? side*(B.W - gap - w(full)/2) : c) - (w(full) - w(n))/2;
+        const x = (std ? w(full) > band ? side*(B.W - gap - w(full)/2) : c : side*(B.W - 1.2 - Math.min(Math.max(0, band - w(full))*0.3, cvWideSpare(B, r.abreast, u)/2) - w(full)/2)) - (w(full) - w(n))/2;
         if(n === full) edge[side] = Math.abs(x) - w(full)/2;
         // three sets of each, so the belts do not all lie the same way
-        const v = (r.num*2 + (side > 0)) % 3; put(`${st.id}${n}${std && slim ? "s" : ""}${+scr}v${v}`, () => cvGroup(st, n, slim, scr, v), x, 0, z); drawn += n;
+        const v = (r.num*2 + (side > 0)) % 3; put(`${st.id}${n}${std ? slim ? "s" : "" : "u" + u.toFixed(1)}${+scr}v${v}`, () => cvGroup(st, n, slim, scr, v, u), x, 0, z); drawn += n;
         for(let k = 0; k < n; k++){
           const i = i0 + k, win = i === 0 || i === r.abreast - 1;
           seats.push({id: r.num + smLetter(r.abreast, i), row: r, i, eye: [x + (k - (n-1)/2)*u, 46.5, z - 3.5], yaw: Math.PI - (win ? side*0.42 : 0)});
@@ -444,6 +509,9 @@ function cvScene(f, L){
       const n = side < 0 ? left : right; if(n) put(`over${n}`, () => cvOverhead(B, n), side < 0 ? mid*0 : 0, 0, r.x + r.pitch - 14, side < 0, 0, false); }
     if(!seen[r.c]) seen[r.c] = {a: r.x, mid: ends ? (ends[1] - ends[-1])/2 : mid}; seen[r.c].z = r.x + r.pitch;
   }
+
+  const after = L.rows.find(r => r.c !== "F"), lastF = L.rows.filter(r => r.c === "F").pop();
+  if(lastF && lastF.kind !== "lieflat" && after && after.x < lastF.x + lastF.pitch + 1) walls.push(seatStyleOf(g, "F").id === "shell" ? [after.x + 1.5, 5.5, 10, 36] : [after.x + 2, 7, 18, 46]);
 
   // the room: floor, walls, bins, and the lit strip above them
   put("room", () => {
@@ -464,8 +532,13 @@ function cvScene(f, L){
   // what stands on the floor, kept clear of the way through to each door
   const ways = L.exits.filter(e => isFloorExit(e.type)).map(e => [e.x*len - PASSAGE_IN/2, e.x*len + PASSAGE_IN/2]);
   const units = (g.monuments || []).map(k => { let a = Math.max(0, (k.x||0)*len), z = Math.min(len, a + (k.len||0));
-    for(const [p, q] of ways){ if(p <= a && q > a) a = q; else if(p < z && q >= z) z = p; } return [a, z]; }).filter(k => k[1] - k[0] > 4);
-  const blocked = z => units.some(k => z > k[0] - 6 && z < k[1] + 6)
+    for(const [p, q] of ways){ if(p <= a && q > a) a = q; else if(p < z && q >= z) z = p; }
+    // A row starts where its share of the floor does, and that counts on the leaning
+    // back of a seat ahead. Behind a galley there is a wall instead, so the wall is
+    // drawn 9 in further forward and the front row has as much room as the rest.
+    const front = L.rows.find(r => r.kind !== "lieflat" && r.x > z - 1 && r.x < z + 9);
+    return [a, front ? Math.max(front.x - 9, z - (z - a)/4) : z]; }).filter(k => k[1] - k[0] > 4);
+  const blocked = z => units.some(k => z > k[0] - 6 && z < k[1] + 6) || walls.some(k => Math.abs(z - k[0]) < 8.4)
     || L.exits.some(e => isFloorExit(e.type) && Math.abs(e.x*len - z) < 24);
   for(let z = CV_WIN*0.5, k = 0; z < len - 8; z += CV_WIN, k++) if(!blocked(z)) for(const s of [-1, 1]){
     const h = Math.abs(Math.sin(k*12.9898 + s*78.233)*43758.5453) % 1;         // a few shades are part way down
@@ -478,23 +551,23 @@ function cvScene(f, L){
   const block = (a, z, key) => { for(const s of [-1, 1]){
     const w = s < 0 ? B.W + inL : B.W - inR, x = s < 0 ? -B.W + w/2 : B.W - w/2;
     put(key + s, () => { const M = cvMesh(), d = z - a;
-      cvBox(M, 0, B.H/2, 0, w, B.H, d, 1.2, CV_MAT.panel);
-      for(const e of [-1, 1]){ cvBox(M, 0, 57, e*(d/2 + 0.1), w - 1, 1.6, 0.5, 0.2, CV_MAT.stripe);
-        cvBox(M, 0, 3, e*(d/2 + 0.1), w - 1, 6, 0.5, 0.2, CV_MAT.tray); }
+      cvBox(M, 0, B.H/2, 0, w, B.H, d, 0.4, CV_MAT.panel); cvFace(M, w, d/2, s, B.H*0.74);
       cvBox(M, -s*(w/2 + 0.1), 38, 0, 0.5, 72, Math.min(24, d*0.8), 0.2, CV_MAT.tray);
       return M; }, x, 0, (a + z)/2); } };
   units.forEach((k, i) => block(k[0], k[1], "unit" + i + "s"));
   for(const e of [0, 1]) put("end" + e, () => { const M = cvMesh(), t = e ? -1 : 1;
     cvBox(M, 0, B.H/2, 0, B.W*2, B.H, 2, 0.5, CV_MAT.panel); cvBox(M, mid, 37.5, t*1.2, 25, 75, 1, 0.6, CV_MAT.tray); cvBox(M, mid + 9, 38, t*2, 2.4, 1.2, 1.4, 0.5, CV_MAT.metal);
     return M; }, 0, 0, e ? len + 2 : -2);
-  const sF = seatStyleOf(g, "F").kind, next = seen.PE ? "PE" : "Y";
-  if(seen.F && seen[next] && sF !== "lieflat") for(const s of [-1, 1]){
+  const top = 61.6*B.H/86;
+  // Behind recliners a bulkhead follows their backs, stepping forward below the
+  // shoulder, so the row behind has the room for its knees that the layout says.
+  for(const [at, step, y0, y1] of walls) for(const s of [-1, 1]){
     const w = s < 0 ? B.W + inL : B.W - inR, x = s < 0 ? -B.W + w/2 : B.W - w/2;
-    put("divide" + s, () => { const M = cvMesh();
-      cvBox(M, 0, 30, 0, w, 60, 1.2, 0.5, CV_MAT.panel, {n:[6,6,1], fn:p => { const e = (-s*p[0]) - (w/2 - 9); if(e > 0 && p[1] > 40) p[1] -= e*e*0.09; }});
-      cvBox(M, s*4, 50, 0, w - 12, 1.4, 1.7, 0.4, CV_MAT.stripe);
-      const a = Math.min(17, w*0.36); for(const t of [-1, 1]) cvQuad(M, [[-t*a, 38, t*0.75], [t*a, 38, t*0.75], [t*a, 38 + a*0.62, t*0.75], [-t*a, 38 + a*0.62, t*0.75]], CV_MAT.decal, CV_PIC.name);
-      return M; }, x, 0, seen[next].a + 0.4);
+    put(`divide${s}k${step}`, () => { const M = cvMesh(), round = p => { const e = 8 - (w/2 + s*p[0]), u = p[1] - (top - 8); if(e > 0 && u > 0){ const l = Math.hypot(e, u); if(l > 8){ p[0] -= -s*(e - e/l*8); p[1] -= u - u/l*8; } } };
+      cvBox(M, 0, top/2, 0, w, top, 1.2, 0.3, CV_MAT.panel, {n:[16,16,1], fn:round});
+      cvFace(M, w, 0.6, s, top);
+      const a = Math.min(15, w*0.32), b = top - 2.4 - a*0.62; for(const t of [-1, 1]) cvQuad(M, [[-t*a, b, t*0.82], [t*a, b, t*0.82], [t*a, b + a*0.62, t*0.82], [-t*a, b + a*0.62, t*0.82]], CV_MAT.decal, CV_PIC.name);
+      return step ? cvShear(M, y0, y1, -step) : M; }, x, 0, at);
   }
   for(const e of L.exits) for(const s of [-1, 1]){
     if(isFloorExit(e.type)) put("door", () => { const M = cvMesh();
@@ -505,8 +578,8 @@ function cvScene(f, L){
     cvBox(M, 0, B.H - 5, 0, 11, 4.6, 1.2, 0.4, CV_MAT.dark);
     for(const t of [-1, 1]) cvQuad(M, [[-t*5, B.H-7, t*0.65], [t*5, B.H-7, t*0.65], [t*5, B.H-3, t*0.65], [-t*5, B.H-3, t*0.65]], CV_MAT.picture, CV_PIC.exit);
     return M; }, mid, 0, Math.max(6, Math.min(len - 6, e.x*len)), false, 0, false);
-  for(const s of sets.values()) s.many = s.at.length > 8;
-  const solid = [...units, ...Object.values(seen).map(k => [k.a, k.z])];
+  for(const s of sets.values()) s.many = s.at.length > 8 || /^suite|v\d$/.test(s.key);
+  const solid = [...units, ...walls.map(([z, step]) => [z - step - 0.7, z + 0.7]), ...Object.values(seen).map(k => [k.a, k.z])];
   return {sets: [...sets.values()], solid, seats, seen, drawn, B, mid, len, wing: smWingAt(L.exits)*len};
 }
 
@@ -695,7 +768,7 @@ function cvUpload(set){
   m.count = m.shade = set.at.length/4; m.cast = set.cast; return m;
 }
 function cvForget(views){
-  const gl = CV.gl, keep = new Set(views.flatMap(V => V ? V.scene.sets.flatMap(s => [s.key, s.key + "~", s.key + "~~"]) : []));
+  const gl = CV.gl, keep = new Set(views.flatMap(V => V ? V.scene.sets.flatMap(s => [0, 1, 2, 3].map(i => s.key + "~".repeat(i))) : []));
   for(const [k, m] of CV.meshes) if(!keep.has(k)){ gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.inst); m.bufs.forEach(b => gl.deleteBuffer(b)); CV.meshes.delete(k); }
 }
 const cvLin = hex => lvRgb(hex).map(v => Math.pow(v/255, 2.2));
@@ -755,18 +828,21 @@ function cvLit(out, mood){
     glow:1.1, ex:0.82*Math.min(3, Math.pow(1.46/Math.max(0.05, seen), 0.5))};
 }
 const CV_ORDER = [0, 1, 0, 2, 0, 1, 0, 0];              // ceiling, window, sun: eight passes make a fair average
+const CV_QUICK = [0, 1, 0, 1, 2];                       // and five will do while you look round
 
 /* Point the view at a scene. Nothing is drawn until cvPass(). */
-function cvLook(V, scene, cam, light, colours, winglet, rough){
+function cvLook(V, scene, cam, light, colours, winglet, rough, quick){
   const list = [], span = cam.span || 230, fz = Math.cos(cam.yaw);
   for(const s of scene.sets){
     if(cam.studio){ list.push(cvUpload(s)); continue; }
-    // Rows behind you are left out, except the few whose shadows you can see.
-    // Rows far ahead are a few pixels high, so they get simpler copies.
-    const by = [[], [], []];
+    // Rows behind you are left out, except the few whose shadows you can see. Rows
+    // far ahead are a few pixels high, so they get simpler copies, and so does
+    // everything while you look round: it is the number of shapes that takes the
+    // time, far more than the size of the picture.
+    const by = [[], [], [], []], cuts = rough || quick ? [-1e9, 84, 230] : [84, 230, 370], hid = /^suite/.test(s.key) ? -64 : -32;
     for(let i = 0; i < s.at.length; i += 4){
       const a = s.at.slice(i, i+4), ahead = (a[2] - cam.eye[2])*(fz < 0 ? -1 : 1);
-      if(!s.many || (Math.abs(fz) > 0.45 ? ahead > -70 : Math.abs(ahead) < 460)) by[!s.many ? 0 : ahead > (rough ? -70 : 190) ? 2 : ahead > 74 ? 1 : 0].push([ahead, a]);
+      if(!s.many || (Math.abs(fz) > 0.45 ? ahead > -70 : Math.abs(ahead) < 460)) by[!s.many ? 0 : ahead < hid ? 2 : cuts.filter(d => ahead > d).length].push([ahead, a]);
     }
     for(const [set, key, lod] of by.map((set, i) => [set, s.key + "~".repeat(i), i])) if(set.length){
       set.sort((x, y) => x[0] - y[0]);
@@ -774,7 +850,7 @@ function cvLook(V, scene, cam, light, colours, winglet, rough){
       m.shade = s.many ? set.filter(x => x[0] < span*1.72 + 50).length : m.count; list.push(m);
     }
   }
-  Object.assign(V, {scene, cam, light: light === "studio" ? CV_LIGHT.studio : light, colours, winglet, n: 0, list});
+  Object.assign(V, {scene, cam, light: light === "studio" ? CV_LIGHT.studio : light, colours, winglet, n: 0, list, order: quick ? CV_QUICK : CV_ORDER});
 }
 const cvDot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2], cvCross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
 const cvUnit = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
@@ -786,10 +862,10 @@ function cvDraw(V, all){
 function cvPass(V){
   const gl = CV.gl, i = V.n, c = V.cam, Q = V.light, S = V.scene, B = S.B;
   const r = (k) => (0.5 + (i + 1)*[0.7548776662, 0.5698402910, 0.8191725134, 0.6710436067, 0.5497004779][k]) % 1;     // even, never repeating
-  const kind = CV_ORDER[i % 8]; let d, lc;
-  if(kind === 0){ d = cvUnit([(r(0)*2-1)*0.95, 1, (r(1)*2-1)*0.9]); lc = Q.ceil.map(v => v*8/5); }
-  else if(kind === 1){ d = cvUnit([(i % 8 === 1) === (i % 16 < 8) ? 1 : -1, 0.1 + r(0)*0.6, (r(1)*2-1)*0.9]); lc = Q.side.map(v => v*8/2); }
-  else { d = cvUnit([-1 + (r(0)-0.5)*0.02, (Q.night ? 0.1 : 0.27) + (r(1)-0.5)*0.02, -0.5]); lc = Q.sun.map(v => v*8); }
+  const O = V.order, kind = O[i % O.length], due = O.length/O.filter(k => k === kind).length; let d, lc;
+  if(kind === 0){ d = cvUnit([(r(0)*2-1)*0.95, 1, (r(1)*2-1)*0.9]); lc = Q.ceil.map(v => v*due); }
+  else if(kind === 1){ d = cvUnit([(i % 8 === 1) === (i % 16 < 8) ? 1 : -1, 0.1 + r(0)*0.6, (r(1)*2-1)*0.9]); lc = Q.side.map(v => v*due); }
+  else { d = cvUnit([-1 + (r(0)-0.5)*0.02, (Q.night ? 0.1 : 0.27) + (r(1)-0.5)*0.02, -0.5]); lc = Q.sun.map(v => v*due); }
 
   // the shadows this direction casts, over the length of cabin in view
   const w = d, u = cvUnit([-w[2]*w[0], -w[2]*w[1], 1 - w[2]*w[2]]), v = cvCross(w, u), R = c.span || 230, C = [0, 38, c.eye[2] + Math.cos(c.yaw)*(c.studio ? 0 : R*0.72)], Rv = B.W + 42, Rd = 320;
@@ -801,7 +877,7 @@ function cvPass(V){
 
   // the camera, moved a hair each pass: that is the smooth edges, and a lens
   const f = [Math.sin(c.yaw)*Math.cos(c.tilt), Math.sin(c.tilt), Math.cos(c.yaw)*Math.cos(c.tilt)], rt = cvUnit(cvCross(f, [0, 1, 0])), up = cvCross(rt, f);
-  const lens = c.lens === undefined ? 0.16 : c.lens, a0 = r(2)*Math.PI*2, a1 = Math.sqrt(r(3))*lens, far = c.focus || 95, sx = Math.cos(a0)*a1, sy = Math.sin(a0)*a1;
+  const lens = c.lens === undefined ? 0.07 : c.lens, a0 = r(2)*Math.PI*2, a1 = Math.sqrt(r(3))*lens, far = c.focus || 95, sx = Math.cos(a0)*a1, sy = Math.sin(a0)*a1;
   const eye = c.eye.map((k, j) => k + rt[j]*sx + up[j]*sy), n = 1.5, z1 = 2200, th = Math.tan(c.fov*Math.PI/360), asp = V.w/V.h;
   const jx = (r(4)*2-1)/V.w + sx/(far*th*asp), jy = (((r(0)*7.3) % 1)*2-1)/V.h + sy/(far*th);
   const px = 1/(th*asp), py = 1/th, za = (z1+n)/(n-z1), zb = 2*z1*n/(n-z1), e = [-cvDot(rt, eye), -cvDot(up, eye), cvDot(f, eye)];
@@ -846,19 +922,20 @@ function cvShow(V, small){
 /* Where to put the camera: in the aisle at one end of a cabin, or in a seat. */
 function cvStand(scene, at){
   const s = at.seat && scene.seats.find(x => x.id === at.seat), clamp = v => Math.max(5, Math.min(scene.len - 5, v));
-  if(s) return {eye: s.eye, yaw: s.yaw + (at.yaw || 0), tilt: -0.1 + (at.tilt || 0), fov: 64, focus: 34, lens: 0.1};
+  if(s) return {eye: s.eye, yaw: s.yaw + (at.yaw || 0), tilt: -0.1 + (at.tilt || 0), fov: 64, focus: 34, lens: 0.05};
   const c = scene.seen[at.cabin] || Object.values(scene.seen)[0] || {a: 0, z: scene.len, mid: 0};
   // step back into whatever open floor there is before the next wall or cabin
   const free = v => v.filter(k => Math.abs(k) < 1e6), solid = [[-1e9, 0], ...scene.solid, [scene.len, 1e9]];
   const before = Math.max(...free(solid.filter(k => k[1] <= c.a + 3).map(k => k[1])), 0), after = Math.min(...free(solid.filter(k => k[0] >= c.z - 3).map(k => k[0])), scene.len);
-  const z = at.fwd ? Math.max(c.z - 1, Math.min(after - 4, c.z + 18)) : Math.min(c.a + 2, Math.max(before + 4, c.a - 26));
-  return {eye: [c.mid, 59, clamp(z)], yaw: (at.fwd ? Math.PI : 0) + (at.yaw || 0), tilt: -0.17 + (at.tilt || 0), fov: 50};
+  const z = at.fwd ? Math.max(c.z - 1, Math.min(after - 4, c.z + 18)) : Math.min(c.a + 2, Math.max(before + 3, c.a - 26));
+  return {eye: [c.mid, 59, clamp(z)], yaw: (at.fwd ? Math.PI : 0) + (at.yaw || 0), tilt: -0.17 + (at.tilt || 0), fov: 50 + (at.fwd ? 0 : 5*(1 - cvSmooth(0, 14, c.a - z)))};
 }
 /* One seat design on its own, for the choice of seats. */
 function cvStudio(style, slim, screen){
   const suite = style.kind === "lieflat", n = suite ? 1 : 2, band = 58;
   const sets = [{key:`studio${style.id}${+slim}${+screen}`, make: suite ? () => cvSuite(band, 44, style.id === "door", screen) : () => cvGroup(style, n, slim, screen), at: suite ? [-band/2, 0, -10, 1] : [0, 0, 6, 1], cast: true},
     {key:"floor", make: () => { const M = cvMesh(); cvQuad(M, [[-900, 0, -900], [900, 0, -900], [900, 0, 900], [-900, 0, 900]], CV_MAT.studio, [0, 0, 1, 1]); return M; }, at:[0, 0, 0, 1], cast: false}];
-  const from = suite ? [-66, 126, -62] : [-62, 60, -98], to = suite ? [-3, 24, 5] : [0, 25, -2], d = [0, 1, 2].map(k => to[k] - from[k]), l = Math.hypot(...d);
-  return {scene: {sets, B: {W: 90, H: 86}, len: 400, wing: 0}, cam: {eye: from, yaw: Math.atan2(d[0], d[2]), tilt: Math.asin(d[1]/l), fov: suite ? 45 : style.kind === "recliner" ? 35 : 31, focus: l, lens: 0, studio: true, span: 110}};
+  // a suite is seen from across the aisle, where the way in and the footrest show
+  const from = suite ? [-115, 144, -16] : [-62, 60, -98], to = suite ? [-1, 23, 18] : [0, 25, -2], d = [0, 1, 2].map(k => to[k] - from[k]), l = Math.hypot(...d);
+  return {scene: {sets, B: {W: 90, H: 86}, len: 400, wing: 0}, cam: {eye: from, yaw: Math.atan2(d[0], d[2]), tilt: Math.asin(d[1]/l), fov: suite ? 35 : style.kind === "recliner" ? 35 : 31, focus: l, lens: 0, studio: true, span: 110}};
 }

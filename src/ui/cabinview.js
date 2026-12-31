@@ -8,7 +8,13 @@
    screens, their colour and the cabin lighting are part of it, and are. */
 
 let cvAt = {cabin:"", seat:"", fwd:false, light:"day", yaw:0, tilt:0};     // where you are
-let cvRun = {V:null, sig:"", thumbs:new Map(), queue:[], raf:0, seen:false, slow:false, k:2, lag:0, last:0, save:false, moving:0, watch:null, sent:null};
+let cvRun = {V:null, T:null, sig:"", thumbs:new Map(), raf:0, seen:false, slow:false, k:2, still:0, move:2, save:false, moving:0, watch:null, sent:null};
+/* The picture is drawn at the screen's own size, pixel for pixel, and a machine
+   that can't keep up is given less: smaller while it moves, and smaller at rest
+   only if one pass alone holds the page up. Both go back up as soon as there is
+   time to spare. Until December 2026 the sixth slow moment since the page was
+   opened, whatever caused it, left the picture 480 pixels wide for good. */
+const CV_STILL = [1, 0.75, 0.55], CV_MOVE = [1, 0.8, 0.62, 0.5], CV_WIDEST = 2560;
 
 const CV_CLOTHS = [["Slate", CABIN_CLOTH], ["Charcoal", "#3B3F45"], ["Navy", "#1E3357"], ["Teal", "#1D5C60"], ["Forest", "#2E4A3A"],
   ["Oxblood", "#5E2A30"], ["Stone", "#8B8F94"], ["Sand", "#B8A68C"]];
@@ -117,16 +123,17 @@ function cvAim(small){
   }
   stage.classList.remove("wait"); box.classList.remove("flat");
   if(!cvRun.timed) cvTime();
-  const css = stage.clientWidth, w = Math.round(Math.min(css*Math.min(devicePixelRatio || 1, 2), cvRun.slow ? 480 : 1440)*(small ? 0.6 : 1)/2)*2, h = Math.round(w*stage.clientHeight/Math.max(1, css));
+  const box1 = stage.getBoundingClientRect(), full = Math.min(box1.width*Math.min(devicePixelRatio || 1, 2), cvRun.slow ? 480 : CV_WIDEST);
+  const w = Math.round(full*(small ? CV_MOVE[cvRun.move] : CV_STILL[cvRun.still])), h = Math.round(w*box1.height/Math.max(1, box1.width));
   if(w < 40 || h < 20) return false;
-  const what = JSON.stringify([f.t, f.F, f.PE, f.Y, f.geom]), look = JSON.stringify([what, lv.color, lv.color2, lv.cabin, lv.light, lv.lights, state.brand, cvAt, w, h]);
+  const what = JSON.stringify([f.t, f.F, f.PE, f.Y, f.geom]), look = JSON.stringify([what, lv.color, lv.color2, lv.cabin, lv.light, lv.lights, state.brand, cvAt, w, h, small]);
   if(cvRun.sig === look) return true;
   cvRun.sig = look;
   if(cvRun.what !== what){ cvRun.what = what; cvRun.scene = cvScene(f, L); }
   const cam = cvStand(cvRun.scene, cvAt);
   if(cvRun.V && (cvRun.V.w !== w || cvRun.V.h !== h)){ cvDrop(cvRun.V); cvRun.V = null; }
   cvRun.V = cvRun.V || cvView(w, h);
-  cvSheet(); cvLook(cvRun.V, cvRun.scene, cam, cvLit(cvAt.light, cabinLight(lv)), cvColours(lv), lv.color, cvRun.slow); cvForget([cvRun.V]);
+  cvSheet(); cvLook(cvRun.V, cvRun.scene, cam, cvLit(cvAt.light, cabinLight(lv)), cvColours(lv), lv.color, cvRun.slow, small && !cvRun.slow); cvForget([cvRun.V, cvRun.T]);
   return true;
 }
 /* Time one small pass before drawing a big picture. A machine with no graphics
@@ -136,8 +143,8 @@ function cvTime(){
   cvRun.timed = true; cvSheet();
   cvLook(T, scene, cvStand(scene, cvAt), cvLit("day", CABIN_LIGHTS[0]), cvColours(liveryOf(state)), "#888888");
   cvPass(T); wait();                                    // the first includes setting up
-  const t = performance.now(); cvPass(T); wait();
-  cvRun.slow = CV.soft || performance.now() - t > 60; cvDrop(T);
+  let best = 1e9; for(let i = 0; i < 3 && best > 60; i++){ const t = performance.now(); cvPass(T); wait(); best = Math.min(best, performance.now() - t); }
+  cvRun.slow = CV.soft || best > 60; cvDrop(T);            // the best of three, as the page is busy when it opens
 }
 /* The pictures on the screens and signs, redrawn only when they would differ. */
 function cvSheet(){
@@ -151,55 +158,66 @@ function cvSheet(){
 }
 
 function cvWake(){ if(!cvRun.raf) cvRun.raf = requestAnimationFrame(cvFrame); }
-/* Sending a pass is quick however long it takes to draw, so a slow machine is
-   asked whether it has drawn the last ones before it is sent any more. Without
-   this 20 seconds of drawing could be queued behind a picture that said it was
-   finished, and leaving or reloading the page waited for all of it. */
-function cvSent(){ if(!cvRun.slow || !CV) return; const gl = CV.gl; cvRun.sent = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
+/* Sending a pass is quick however long it takes to draw, so the card is asked
+   whether it has drawn the last ones before it is sent any more. Without this
+   20 seconds of drawing could be queued behind a picture that said it was
+   finished, and leaving or reloading the page waited for all of it. How long it
+   took is also how we know what this machine can manage. */
+function cvSent(what, n){ if(!CV) return; const gl = CV.gl; cvRun.sent = {sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), at: performance.now(), what, n}; gl.flush(); }
 function cvBusy(){
-  if(!cvRun.sent || !CV) return false; const gl = CV.gl;
-  if(gl.getSyncParameter(cvRun.sent, gl.SYNC_STATUS) === gl.UNSIGNALED) return true;
-  gl.deleteSync(cvRun.sent); cvRun.sent = null; return false;
+  const S = cvRun.sent; if(!S || !CV) return false; const gl = CV.gl;
+  if(gl.getSyncParameter(S.sync, gl.SYNC_STATUS) === gl.UNSIGNALED) return true;
+  gl.deleteSync(S.sync); cvRun.sent = null; if(!document.hidden) cvPace(S, performance.now() - S.at); return false;
 }
-/* One frame's work: a few more passes on the picture, then the small ones. The
-   number of passes follows what the machine manages. */
-function cvFrame(now){
+/* What the last batch took decides the next: how many passes at once, and how
+   big a picture. The gap between "too slow" and "time to spare" is wider than
+   one step in size, so it settles instead of going up and down. */
+function cvPace(S, ms){
+  if(cvRun.slow || S.what === "seat") return;
+  const step = (k, list, slow, spare) => { cvRun[k] = Math.max(0, Math.min(list.length - 1, cvRun[k] + (ms > slow ? 1 : ms < spare ? -1 : 0))); };
+  if(S.what === "move") return step("move", CV_MOVE, 52, 21);
+  cvRun.k = ms > 45 ? Math.max(1, Math.floor(S.n*32/ms)) : ms < 24 ? Math.min(8, cvRun.k + 1) : cvRun.k;
+  if(S.n === 1 && cvRun.V && cvRun.V.n < 12) step("still", CV_STILL, 170, 40);
+}
+/* One frame's work: a few more passes on the picture, then the small ones. */
+function cvFrame(){
   cvRun.raf = 0;
-  const stage = $("#cvHost .cv-stage"); if(!stage || !cvRun.seen || !stage.offsetParent || document.hidden){ cvRun.last = 0; return; }
+  const stage = $("#cvHost .cv-stage"); if(!stage || !cvRun.seen || !stage.offsetParent || document.hidden) return;
   if(cvBusy()) return cvWake();
-  const moving = now - cvRun.moving < 160;
+  const moving = performance.now() - cvRun.moving < 160;
   if(!cvAim(moving) || !CV) return;
-  const V = cvRun.V, gap = cvRun.last ? now - cvRun.last : 0, full = cvRun.slow ? 16 : CV_PASSES;
-  cvRun.last = now;
-  if(gap) cvRun.k = gap > 45 ? Math.max(1, cvRun.k - 1) : gap < 24 ? Math.min(8, cvRun.k + 1) : cvRun.k;
-  if(gap > 220 && cvRun.k === 1 && !cvRun.slow && ++cvRun.lag > 5){ cvRun.slow = true; cvRun.sig = ""; }       // too much for this machine: a smaller picture
+  const V = cvRun.V, full = cvRun.slow ? 16 : CV_PASSES;
   if(V.n < full){
-    // the first eight go together, because they are the least that looks right
-    const k = V.n ? cvRun.k : cvRun.slow ? 4 : 8; for(let i = 0; i < k && V.n < full; i++) cvPass(V);
-    if(V.n >= 8) cvShow(V);
-    cvSent();
+    // One round of the light's directions is the least that looks right. While you
+    // look about it goes together; at rest the last picture stays up until then.
+    const k = Math.min(full - V.n, cvRun.slow ? V.n ? cvRun.k : 4 : moving && !V.n ? V.order.length : cvRun.k);
+    for(let i = 0; i < k; i++) cvPass(V);
+    if(V.n >= V.order.length) cvShow(V);
+    cvSent(moving ? "move" : "still", k);
   } else if(!stage.classList.contains("ready")) cvShow(V);       // the panel was redrawn round a finished picture
-  if(V.n >= 8) stage.classList.add("ready");
+  if(V.n >= V.order.length) stage.classList.add("ready");
   if(V.n >= full && !moving && cvRun.save){ cvRun.save = false; cvShow(V); cvSave(); }
-  const more = V.n < full || moving;
-  if(more && (V.n < Math.min(24, full) || moving || !cvThumbs())) return cvWake();
-  if(cvThumbs(true) || more) cvWake(); else cvRun.last = 0;
+  if(V.n < full || moving || cvThumbs()) cvWake();
 }
-/* Draw the next seat picture that is missing. True when there was one. */
-function cvThumbs(go){
+/* Draw the next seat picture that is missing, eight passes at a time so the page
+   keeps moving. True when there was one. */
+function cvThumbs(){
   const want = [...document.querySelectorAll("#cvHost [data-cvthumb]")].filter(e => !cvRun.thumbs.has(e.dataset.cvthumb));
-  if(!want.length) return false; if(!go) return true;
-  const key = want[0].dataset.cvthumb, [id, slim, scr] = key.split("|"), lv = liveryOf(state), z = cvStudio(seatStyleById(id), +slim, +scr);
-  const T = cvView(312, 216); cvLook(T, z.scene, z.cam, "studio", cvColours(lv), lv.color);
-  for(let i = 0; i < (cvRun.slow ? 8 : 32); i++) cvPass(T);
-  const url = cvShow(T, true); cvDrop(T); cvForget([cvRun.V]);
+  const drop = () => { cvDrop(cvRun.T); cvRun.T = null; cvForget([cvRun.V]); };
+  if(!want.length){ if(cvRun.T) drop(); return false; }
+  const key = want[0].dataset.cvthumb, [id, slim, scr] = key.split("|"), lv = liveryOf(state), full = cvRun.slow ? 8 : 32;
+  if(cvRun.T && cvRun.T.key !== key) drop();
+  if(!cvRun.T){ const z = cvStudio(seatStyleById(id), +slim, +scr); cvRun.T = cvView(312, 216); cvRun.T.key = key; cvLook(cvRun.T, z.scene, z.cam, "studio", cvColours(lv), lv.color); }
+  const T = cvRun.T; for(let i = 0; i < 8; i++) cvPass(T);
+  if(T.n < full){ cvSent("seat", 8); return true; }
+  const url = cvShow(T, true); drop();
   if(cvRun.thumbs.size > 60) cvRun.thumbs.clear();
   cvRun.thumbs.set(key, url);
   for(const e of want) if(e.dataset.cvthumb === key) e.innerHTML = `<img src="${url}" alt="">`;
   return true;
 }
 /* The card was taken away, by the browser or a sleeping laptop. Start afresh. */
-function cvLost(){ Object.assign(cvRun, {V:null, sig:"", what:"", raf:0, last:0, sent:null}); setTimeout(cvWake, 400); }
+function cvLost(){ Object.assign(cvRun, {V:null, T:null, sig:"", what:"", raf:0, sent:null}); setTimeout(cvWake, 400); }
 
 function cvSave(){
   const f = cvRun.f, name = `${String(state.brand || "airline").trim()} ${f.t} ${cvAt.seat || CABIN_NAME[cvAt.cabin]}`;

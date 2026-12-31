@@ -422,6 +422,49 @@ SCENES = """() => { const bad = [], room = new Map(); let n = 0;
       for(const k of walls){ if(room.has(k)) bad.push(`${f.t} shares ${k.split('@')[0]} with ${room.get(k)}`); room.set(k, f.t); } }
     return {bad, n}; }"""
 
+# Every design of First on every aircraft that has one, measured from the shapes
+# themselves. In December 2026 the last suite reached into the row behind and the
+# first into the galley, with no wall at either end of it. The front row behind a
+# galley had an inch in front of its leg rest, and a suite's walls hid its windows,
+# so both of those are measured here too: the inches at knee height, and whether a
+# line from each suite's pillow reaches the middle of a window.
+FITS = """() => { const bad = [], size = new Map(), was = cvLod; let n = 0; cvLod = 1;
+    // how far a shape reaches fore and aft, for each 4 inches of its height, and across
+    const reach = s => { if(!size.has(s.key)){ const M = s.make(), q = {x: [1e9, -1e9], z: {}}; for(let i = 0; i < M.v.length; i += 9){ const [x, y, z] = M.v.slice(i, i + 3), k = Math.floor(y/4), b = q.z[k] = q.z[k] || [1e9, -1e9];
+        q.x = [Math.min(q.x[0], x), Math.max(q.x[1], x)]; q.z[k] = [Math.min(b[0], z), Math.max(b[1], z)]; } size.set(s.key, q); } return size.get(s.key); };
+    const each = (z, re, fn) => { for(const s of z.sets) if(re.test(s.key)){ const q = reach(s); for(let i = 0; i < s.at.length; i += 4) fn(q, s.at[i], s.at[i+2], s.at[i+3] < 0, s.key); } };
+    // does a shape stand between two points?
+    const solid = new Map(), crosses = ([make, key, x, y, z, w], from, to) => { if(!solid.has(key)) solid.set(key, make()); const M = solid.get(key), s = Math.sign(w), at = p => [(p[0] - x)*s, p[1] - y, p[2] - z], a = at(from), b = at(to), d = b.map((v, i) => v - a[i]);
+      const P = i => [M.v[i*9], M.v[i*9+1], M.v[i*9+2]], sub = (p, q) => [p[0]-q[0], p[1]-q[1], p[2]-q[2]], X = (p, q) => [p[1]*q[2]-p[2]*q[1], p[2]*q[0]-p[0]*q[2], p[0]*q[1]-p[1]*q[0]], D = (p, q) => p[0]*q[0]+p[1]*q[1]+p[2]*q[2];
+      for(let i = 0; i < M.i.length; i += 3){ const p = P(M.i[i]), e = sub(P(M.i[i+1]), p), f = sub(P(M.i[i+2]), p), h = X(d, f), n = D(e, h); if(Math.abs(n) < 1e-9) continue;
+        const t = sub(a, p), u = D(t, h)/n; if(u < 0 || u > 1) continue; const q = X(t, e), v = D(d, q)/n; if(v < 0 || u + v > 1) continue; const l = D(f, q)/n; if(l > 0.02 && l < 0.98) return true; } return false; };
+    for(const f0 of state.fleet) if(f0.F) for(const st of SEAT_STYLES.filter(s => s.cabin === 'F')){
+      const g = structuredClone(f0.geom || {}), f = Object.assign({}, f0, {geom: g}); g.seat = Object.assign({}, g.seat, {F: st.kind}); g.style = Object.assign({}, g.style, {F: st.id}); g.pitch = Object.assign({}, g.pitch, {F: defaultPitchFor(st.kind, 'F')});
+      const L = seatmapLayout(f), z = cvScene(f, L), name = f.t + ' ' + st.id, F = L.rows.filter(r => r.c === 'F'), next = L.rows.find(r => r.c !== 'F'); if(!F.length || !next) continue; n++;
+      const end = F[F.length-1].x + F[F.length-1].pitch, unit = L.blockers.find(k => k.a >= end - 1 && k.a <= next.x), walls = {}, aisle = new Map(); let wall = false;
+      each(z, /^divide/, (q, x, at) => { wall = true; for(const k in q.z) walls[k] = q.z[k].map(v => v + at); });
+      if(!unit && !wall) bad.push(name + ': no wall behind First');
+      each(z, /^(suite|club|shell|plus|legroom|padded|slim)/, (q, x, at, flip, key) => {
+        const xs = q.x.map(v => x + (flip ? -v : v)), w2 = aisle.get(at) || [-99, 99]; aisle.set(at, xs[0] + xs[1] < 0 ? [Math.max(w2[0], ...xs), w2[1]] : [w2[0], Math.min(w2[1], ...xs)]);
+        for(const k in q.z){ const [a, b] = q.z[k].map(v => v + at), w = walls[k];
+          if(/^suite/.test(key) && (a < F[0].x - 1 || b > (unit ? unit.a + 1 : next.x - 3))) bad.push(`${name}: a suite runs ${a.toFixed()} to ${b.toFixed()} in a cabin of ${F[0].x.toFixed()} to ${end.toFixed()}`);
+          if(w && a < w[1] - 1.2 && b > w[0] + 1.2) bad.push(`${name}: ${key.slice(0, 7)} goes through the wall`); } });
+      const faces = []; each(z, /^(unit|divide)/, (q, x, at) => { for(const k of [4, 5]) if(q.z[k]) faces.push([k, q.z[k][1] + at]); });
+      each(z, /^(club|shell|plus|legroom|padded|slim)/, (q, x, at, flip, key) => { for(const [k, face] of faces) if(q.z[k]){ const d = q.z[k][0] + at - face; if(d > -20 && d < 8) bad.push(`${name}: ${d.toFixed(1)} in for the knees between ${key.slice(0, 7)} and the wall ahead`); } });
+      const panes = [], walls3 = []; for(const s of z.sets){ if(/^window/.test(s.key)) for(let i = 0; i < s.at.length; i += 4) panes.push([Math.sign(s.at[i]), s.at[i+2]]); if(/^suite/.test(s.key)) for(let i = 0; i < s.at.length; i += 4) walls3.push([s.make, s.key, ...s.at.slice(i, i + 4)]); }
+      for(const e of z.seats) if(e.row.kind === 'lieflat'){ const side = Math.sign(e.eye[0]), near = walls3.filter(k => Math.sign(k[2]) === side && Math.abs(k[4] - e.eye[2]) < 80);
+        const seen = panes.filter(w => w[0] === side && Math.abs(w[1] - e.eye[2]) < 45).some(w => !near.some(k => crosses(k, e.eye, [side*(z.B.W - 1), CV_WINY, w[1]]))); if(!seen) bad.push(`${name}: no window in sight from ${e.id}`); }
+      const clear = Math.min(...[...aisle.values()].map(v => v[1] - v[0])); if(clear < 16.5) bad.push(`${name}: the aisle is ${clear.toFixed(1)} in wide`); }
+    cvLod = was; return {bad: [...new Set(bad)], n}; }"""
+
+# The picture is as many pixels across as the screen gives it, and is again once a
+# slow spell is over. In December 2026 six slow moments, from any cause, left it
+# 480 across until the page was reloaded.
+SHARP = """() => { const run = cvRun, slow = run.slow, all = () => ['still', 'move', 'seat'].forEach(what => [1, 8].forEach(n => { run.V.n = 4; cvPace({what, n}, ms); })); let ms = 900;
+    run.slow = false; for(let i = 0; i < 60; i++) all(); const low = run.still; ms = 9; for(let i = 0; i < 60; i++) all();
+    const box = $('#cvHost .cv-stage').getBoundingClientRect(), want = Math.round(box.width * Math.min(devicePixelRatio, 2)), kept = !run.slow; cvAim(false); const w = run.V.w;
+    run.slow = slow; run.sig = ''; cvWake(); return {low, kept, w, want}; }"""
+
 # The picture's average red, green and blue, once it has settled on a new light.
 TINT = """() => { cvShow(cvRun.V); const c = document.createElement('canvas'); c.width = 48; c.height = 27; const x = c.getContext('2d'); x.drawImage(CV.canvas, 0, 0, 48, 27);
     const d = x.getImageData(0, 0, 48, 27).data, t = [0, 0, 0]; for(let i = 0; i < d.length; i++) if(i % 4 < 3) t[i % 4] += d[i]/1296; return t.map(Math.round); }"""
@@ -458,6 +501,8 @@ def check_cabin(p, page_url):
         out.append(("seats kept", good, "a suite, a padded seat and no screens survive a reload, and the suite earns differently" if good else json.dumps([k["geom"], r["geom"], z["rev"], k["rev"], r["rev"]])))
         s = sp.evaluate(SCENES)
         out.append(("cabin in 3D", not s["bad"], "; ".join(s["bad"][:3]) or f"{s['n']} seats, the seatmap's own, each aircraft in its own room"))
+        s = sp.evaluate(FITS)
+        out.append(("cabin fits", not s["bad"] and s["n"] >= 8, "; ".join(s["bad"][:3]) or f"{s['n']} First cabins, each with its wall, clear of the galley, the aisle and the row behind, room for knees in front, and a window from every suite"))
         if not sp.evaluate("()=>!!document.createElement('canvas').getContext('webgl2')"):
             out.append(("cabin picture", True, "NOT CHECKED: this browser has no WebGL2 at all"))
         else:
@@ -497,6 +542,8 @@ def check_cabin(p, page_url):
             cards = sp.evaluate("()=>[...document.querySelectorAll('.cv-pic img')].map(i => i.src)")
             alike = len(cards) - len(set(cards)); same = sp.evaluate("()=>SEAT_STYLES.length") == len(cards)
             out.append(("seat pictures", same and alike <= 1, f"{len(cards)} designs drawn, and only Extra legroom looks like another" if same and alike <= 1 else f"{len(cards)} pictures, {alike} the same as another"))
+            s = sp.evaluate(SHARP); good = s["low"] > 0 and s["kept"] and s["w"] == s["want"]
+            out.append(("cabin stays sharp", good, f"{s['w']} pixels across, the screen's own, after a slow spell" if good else json.dumps(s)))
     except Exception as e:
         out.append(("cabin", False, "threw: " + str(e).splitlines()[0][:160]))
     if errs: out.append(("page errors", False, str(errs[:2])))

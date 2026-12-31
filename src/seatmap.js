@@ -74,7 +74,7 @@ const SEAT_STYLES = [
   {id:"herring", cabin:"F",  kind:"lieflat",  wide:21, back:0, name:"Lie-flat suite", note:"One each side of the aisle, angled toward it"},
   {id:"door",    cabin:"F",  kind:"lieflat",  wide:21, back:0, name:"Suite with a door", note:"The lie-flat suite with higher walls and a sliding door"},
   {id:"legroom", cabin:"PE", kind:"standard", wide:17.5, back:0, name:"Extra legroom", note:"The economy seat, further apart"},
-  {id:"plus",    cabin:"PE", kind:"recliner", wide:19, back:4.5, name:"Wide recliner", note:"Fewer across, with a leg rest"},
+  {id:"plus",    cabin:"PE", kind:"recliner", wide:20, back:4.5, name:"Wide recliner", note:"Fewer across, with a leg rest"},
   {id:"slim",    cabin:"Y",  kind:"standard", wide:17.5, back:2, name:"Slimline", note:"A thin, firm back that leaves more room for knees"},
   {id:"padded",  cabin:"Y",  kind:"standard", wide:17.5, back:4, name:"Padded", note:"Thick cushions and a deeper back"}
 ];

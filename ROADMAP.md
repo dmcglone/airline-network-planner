@@ -358,6 +358,32 @@ The rules are in `src/seatmap.js`, the designer in `src/ui/seatmap.js`.
   colour above the windows and a brightness, all editable and saved with the
   livery. Left out: lighting by cabin, scenes that change through a flight,
   naming or adding scenes, and choosing the stitching.
+- **A cabin that stays sharp and fits** (December 2026). The picture went soft
+  after a few changes of view: the sixth slow moment since the page opened, from
+  any cause, cut it to 480 pixels across for good, on a stage that can be 1,800.
+  It is now drawn at the screen's own size, shrinks only while it moves, and
+  comes back when the machine has time to spare. The last lie-flat suite had
+  reached into the row behind and the first into the galley, because the layout
+  keeps 14 in past the last row and the drawing used 28. Suites now stand further
+  forward, against the wall ahead, and fit with no change to any seat count. First
+  has a full bulkhead behind it, which follows the seat backs where the seats are
+  recliners so the next row keeps its knee room. Cushions have round corners at
+  every distance, and wide seats fill the side of the cabin: 30 in a place in
+  First and 28 in Premium, consoles included, less on a narrow body. Premium
+  reads 20 in wide, a typical figure and an assumption. A fourth,
+  simpler cut of each seat pays for this. Left out: closets, curtains and
+  magazine racks.
+- **Knee room in front, and windows for the suites** (December 2026). A row that
+  starts at a galley had an inch between its leg rest and the wall, because each
+  row's floor counts on the leaning back of a seat ahead. The galley's rear face is
+  now drawn 9 in further forward, a quarter of its depth at most, so those rows have
+  9 to 12 in clear. No seat moved, and the seatmap still shows the galley at its full
+  length. The shell recliner and the wall behind it narrow toward the floor, which
+  takes the row behind from 2.5 in to 6.6. The suites keep the angle of the ones
+  flying on the A321XLR, feet to the aisle, and lost the tall shell behind the head:
+  a low ledge runs under the windows, the walls curve down before they reach them,
+  and every suite has a window in sight from the pillow. Left out: blinds, and a seat
+  that turns toward the window.
 
 **Still open.**
 
