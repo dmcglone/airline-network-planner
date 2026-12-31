@@ -582,9 +582,10 @@ OpenStreetMap had done most of the job.
   of 8 June, the schedule's design day, with city lights scaled by the passengers
   in the demand data. Aircraft wear the livery. Routes stay faint until an airport
   is pointed at. Zooming in on an airport opens it, and zooming out comes back.
-- **Next, if wanted.** A finer coastline. The one it has is Natural Earth's 1:110m
-  or near it, with no Great Lakes, no Africa and little of Asia. The 1:50m set has
-  all of them and is public domain; it would add to the download.
+- **The ground.** Coasts, lakes, borders and state lines are Natural Earth's 1:50m
+  set, trimmed by `tools/geo_natural.py`: fine within three degrees of an airport in
+  the table, coarse elsewhere. About one airport in eleven still sits just off its
+  shore. The 1:10m set should fix most of those, and it is several times the size.
 
 ---
 
@@ -725,7 +726,7 @@ Still open from before this list:
   (All, US, International). Europe was added in October 2026: 517 European
   airports the sheet lists (`tools/airports.py`, including current ones the old
   OpenFlights list lacks, such as BER), Europe's coastline on the map
-  (`tools/geo_europe.py`), and 16,130 more sheet pairs. A European route appears
+  (since redrawn, item 15), and 16,130 more sheet pairs. A European route appears
   in Grow only once the fleet has a type that can reach it. Still open: Asia,
   Africa, the Middle East and Oceania (about two thirds of the sheet), European
   night restrictions (a Heathrow departure can be scheduled at 05:30), airports

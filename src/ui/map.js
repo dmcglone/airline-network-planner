@@ -1,9 +1,15 @@
 /* ================= ROUTE MAP ================= */
 const GEO = (()=>{ try { const e=document.getElementById("geo");
-  return e ? JSON.parse(e.textContent) : {land:[],lines:[]}; }
-  catch(err){ console.error("geo data unreadable",err); return {land:[],lines:[]}; } })();
-const parseRings = a => a.map(str => str.split(" ").map(p=>{const[x,y]=p.split(",");return [+x,+y];}));
-const LAND = parseRings(GEO.land), BORD = parseRings(GEO.lines);
+  if(e) return JSON.parse(e.textContent); }
+  catch(err){ console.error("geo data unreadable",err); } return {land:[],lakes:[],border:[],state:[]}; })();
+/* One outline, as tools/geo_natural.py packs it: steps in hundredths of a degree,
+   five bits a character. */
+function unpackLine(s){
+  const out=[]; let i=0, x=0, y=0;
+  const step=()=>{ let v=0, sh=0, c; do { c=s.charCodeAt(i++)-63; v|=(c&31)<<sh; sh+=5; } while(c>=32); return v&1 ? ~(v>>1) : v>>1; };
+  while(i<s.length){ x+=step(); y+=step(); out.push([x/100,y/100]); }
+  return out;
+}
 const merc = (lon,lat) => [lon, -(180/Math.PI)*Math.log(Math.tan(Math.PI/4 + Math.max(-84,Math.min(84,lat))*Math.PI/360))];
 const RAMP = ["#8FA9B8","#A6BDC9","#BCD0DA","#D2E2EA","#E8F2F6","#FFFFFF"];      // on the map's dark ground, busier is brighter
 function rampColor(f,max){ const i=Math.min(RAMP.length-1, Math.floor((f-1)/Math.max(1,max-1)*RAMP.length)); return RAMP[Math.max(0,i)]; }

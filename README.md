@@ -63,7 +63,7 @@ src/
     airports.json   2,715 airports in the Americas and Europe (tools/airports.py): name, city, lat/lon, UTC offset, country
     dot_db1c.json   12,241 US markets from DOT DB1C + gravity-model sizes
     intl_pax.json   24,525 international pairs from the OAG/MIDT sheet (tools/intl_pax.py)
-    geo.json        coastlines and borders for the map; Europe's from Natural Earth (tools/geo_europe.py)
+    geo.json        coastlines, lakes, borders and state lines for the map, from Natural Earth (tools/geo_natural.py)
     layouts.jsonl   runways, taxiways, terminals and gates of each airport, one a line, from OpenStreetMap (tools/airport_osm.py, then tools/airport_layouts.py)
     stations.json   the bases
     fleet.json      aircraft types and the pinned roster

@@ -8,27 +8,37 @@
    It also moves the camera: zooming, and going down into an airport and back up.
    It reads the schedule and the clock and changes neither. */
 
-const NET = {raf: 0, last: 0, dirty: true, view: "", land: null, dark: null, fly: null, hold: 0, push: 0, back: null, art: new Map(), artOf: "", labs: null, day: 0, lights: null, storm: null};
+const NET = {raf: 0, last: 0, dirty: true, view: "", land: null, dark: null, fly: null, hold: 0, push: 0, back: null, art: new Map(), artOf: "", labs: null, day: 0, lights: null, storm: null, on: null, moved: -1e9, rest: 0, sharpen: false};
 const NET_W = [1.6, 260], NET_DIVE = 6;      // narrowest and widest view, in degrees; from here in, an airport under the pointer opens
 
+const NET_SEA = "#35586F", NET_LAND = "#7B8960";
 /* What the ground looks like from very high up: [lon, lat, half width, half height, colour, strength]. */
 const NET_TINT = [[-112, 36, 13, 10, "#B79F74", .85], [-105, 27, 9, 8, "#B09A70", .7], [-102, 41, 9, 9, "#9C9468", .6], [-88, 34, 13, 8, "#5E7A4C", .55], [-122, 47, 6, 8, "#4C6B4A", .7],
   [-95, 55, 48, 8, "#4F6A50", .8], [-105, 70, 60, 9, "#A9AFA6", .9], [-150, 65, 16, 7, "#7E8A78", .7], [-42, 72, 22, 14, "#F0F4F5", 1], [-89, 16, 9, 6, "#4E7443", .7],
   [-62, -5, 17, 13, "#3F6B3D", .85], [-71, -22, 5, 14, "#B79B74", .85], [-68, -44, 8, 13, "#A89A74", .75], [-52, -14, 10, 9, "#7D8650", .5],
-  [-4, 40, 7, 4, "#A99C6C", .7], [33, 39, 11, 4, "#AC9C70", .7], [20, 64, 18, 7, "#50694F", .75], [15, 68, 12, 5, "#98A29A", .6], [-19, 65, 6, 3, "#9AA29C", .8]];
+  [-4, 40, 7, 4, "#A99C6C", .7], [33, 39, 11, 4, "#AC9C70", .7], [20, 64, 18, 7, "#50694F", .75], [15, 68, 12, 5, "#98A29A", .6], [-19, 65, 6, 3, "#9AA29C", .8],
+  [10, 23, 30, 8, "#C2A878", 1], [-6, 25, 14, 7, "#C2A878", .9], [46, 24, 13, 8, "#C2A878", 1], [60, 32, 12, 7, "#B19C70", .85], [65, 43, 20, 6, "#A89B70", .8], [88, 40, 22, 6, "#B5A27A", .85], [22, -3, 14, 8, "#3F6B3D", .85], [21, -24, 10, 7, "#A8946A", .7],
+  [134, -25, 17, 8, "#B58F62", .95], [112, 2, 22, 9, "#416E42", .8], [77, 24, 9, 7, "#97905F", .6], [95, 61, 60, 7, "#54694F", .75], [100, 71, 60, 5, "#A3AAA2", .85]];
 
 let netGeo = null;
-/* Each outline once, with the box it fits in, and the ground's colours as one
-   small picture: they are soft, so it can be stretched. */
+/* Each outline once, with the box it fits in, and twice more with fewer points
+   for seeing from far away. The ground's colours are one small picture: they are
+   soft, so it can be stretched. */
 function netShapes(){
   if(netGeo) return netGeo;
-  const shape = (r, shut) => { const p = new Path2D(), b = [1e9, 1e9, -1e9, -1e9]; r.forEach((q, i) => { const [x, y] = merc(q[0], q[1]); i ? p.lineTo(x, y) : p.moveTo(x, y); b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); }); if(shut) p.closePath(); return {p, b}; };
-  const c = el("canvas"), k = 3, x0 = -180, y0 = -170, g = c.getContext("2d"); c.width = 250*k; c.height = 260*k; g.fillStyle = "#7B8960"; g.fillRect(0, 0, c.width, c.height);
-  for(const [lon, lat, rx, ry, col, a] of NET_TINT){
+  const trace = (P, shut, gap) => {                            // p to fill, q to stroke: not along 180 degrees, where the data is cut in two
+    const p = new Path2D(), q = new Path2D(); let last = null;
+    P.forEach((m, i) => { if(last && gap && i < P.length - 1 && Math.hypot(m[0] - last[0], m[1] - last[1]) < gap) return;
+      const cut = last && Math.abs(m[0]) > 179.9 && Math.abs(last[0]) > 179.9; last ? p.lineTo(m[0], m[1]) : p.moveTo(m[0], m[1]); last && !cut ? q.lineTo(m[0], m[1]) : q.moveTo(m[0], m[1]); last = m; });
+    if(shut) p.closePath(); return {p, q}; };
+  const shape = shut => s => { const P = unpackLine(s).map(m => merc(m[0], m[1])), x = P.map(m => m[0]), y = P.map(m => m[1]), b = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)], big = Math.max(b[2] - b[0], b[3] - b[1]); return {b, at: [trace(P, shut, 0), big > .3 && trace(P, shut, .1), big > 1.2 && trace(P, shut, .4)]}; };
+  const c = el("canvas"), k = 3, x0 = -180, y0 = -170, g = c.getContext("2d"); c.width = 360*k; c.height = 260*k; g.fillStyle = NET_LAND; g.fillRect(0, 0, c.width, c.height);
+  for(const o of [-360, 0, 360]) for(const [lon, lat, rx, ry, col, a] of NET_TINT){            // each a turn of the world either way too, so 180 degrees shows no seam
+    if(lon + o + rx*1.5 < -180 || lon + o - rx*1.5 > 180) continue;
     const [x, y] = merc(lon, lat), q = Math.max(y - merc(lon, Math.min(83, lat + ry))[1], merc(lon, Math.max(-83, lat - ry))[1] - y), hex = v => col + Math.round(v*255).toString(16).padStart(2, "0");
-    g.setTransform(rx*1.5*k, 0, 0, q*1.5*k, (x - x0)*k, (y - y0)*k); const f = g.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0, hex(a)); f.addColorStop(.45, hex(a*.75)); f.addColorStop(1, hex(0)); g.fillStyle = f; g.fillRect(-1, -1, 2, 2);
+    g.setTransform(rx*1.5*k, 0, 0, q*1.5*k, (x + o - x0)*k, (y - y0)*k); const f = g.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0, hex(a)); f.addColorStop(.45, hex(a*.75)); f.addColorStop(1, hex(0)); g.fillStyle = f; g.fillRect(-1, -1, 2, 2);
   }
-  return netGeo = {land: LAND.map(r => shape(r, true)), bord: BORD.map(r => shape(r, false)), tint: c, box: [x0, y0, 250, 260]};
+  return netGeo = {land: GEO.land.map(shape(true)), lakes: GEO.lakes.map(shape(true)), border: GEO.border.map(shape(false)), state: GEO.state.map(shape(false)), tint: c, box: [x0, y0, 360, 260]};
 }
 /* How the map sits in its box: pixels to a unit, and the unit at the top left. */
 function netFrame(){
@@ -39,18 +49,37 @@ const netAt = c => { const A = AP[c], p = A.m || (A.m = merc(A[3], A[2])); retur
 
 /* ----- the ground ----- */
 function netSize(c, F, dpr){ const w = Math.round(F.w*dpr), h = Math.round(F.h*dpr); if(c.width !== w || c.height !== h){ c.width = w; c.height = h; } return c.getContext("2d"); }
-function paintLand(F, dpr){
-  const c = NET.land || (NET.land = el("canvas")), g = netSize(c, F, dpr), G = netShapes(), px = 1/F.k, m = 24*px;
-  const seen = L => { const p = new Path2D(); for(const s of L) if(s.b[0] < F.x + F.w*px + m && s.b[2] > F.x - m && s.b[1] < F.y + F.h*px + m && s.b[3] > F.y - m) p.addPath(s.p); return p; }, P = {land: seen(G.land), bord: seen(G.bord)};
-  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#35586F"; g.fillRect(0, 0, c.width, c.height);
-  g.setTransform(F.k*dpr, 0, 0, F.k*dpr, -F.x*F.k*dpr, -F.y*F.k*dpr); g.lineJoin = "round";
-  // shallow water along the coast
-  for(const [w, a] of [[20, .05], [12, .06], [6, .08]]){ g.strokeStyle = `rgba(150,196,206,${a})`; g.lineWidth = w*px; g.stroke(P.land); }
-  g.fillStyle = "#7B8960"; g.fill(P.land);
-  g.save(); g.clip(P.land); g.drawImage(G.tint, ...G.box);
-  g.strokeStyle = "rgba(30,44,40,.22)"; g.lineWidth = 5*px; g.stroke(P.land); g.restore();
-  g.strokeStyle = "rgba(255,255,250,.16)"; g.lineWidth = .8*px; g.stroke(P.bord);
-  g.strokeStyle = "rgba(240,246,240,.42)"; g.lineWidth = .9*px; g.stroke(P.land);
+/* The land is painted a sixth larger each way than the map, so a drag or a zoom
+   can slide and stretch it. When it runs out on the way it is painted again in a
+   hurry, with fewer points and no finer than the screen's plain pixels, and
+   properly once you stop. */
+function landFrame(F){ const a = Math.round(F.w/6), b = Math.round(F.h/6); return {w: F.w + 2*a, h: F.h + 2*b, k: F.k, x: F.x - a/F.k, y: F.y - b/F.k}; }
+function paintLand(F, dpr, quick){
+  const c = NET.land || (NET.land = el("canvas")), g = netSize(c, F, dpr), G = netShapes(), px = 1/F.k, m = 12*px, round = [-360, 0, 360];      // the world goes on past 180 degrees
+  const seen = (L, slack) => { const p = new Path2D(), q = new Path2D(), least = 1.2*px, lv = .4*F.k < slack ? 2 : .1*F.k < slack ? 1 : 0;      // slack: how many pixels a line may stray
+    for(const o of round) for(const s of L){ if(s.b[0] + o > F.x + F.w*px + m || s.b[2] + o < F.x - m || s.b[1] > F.y + F.h*px + m || s.b[3] < F.y - m || (s.b[2] - s.b[0] < least && s.b[3] - s.b[1] < least)) continue;
+      const u = lv && (s.at[lv] || s.at[1]) || s.at[0], at = new DOMMatrix([1, 0, 0, 1, o, 0]); p.addPath(u.p, at); q.addPath(u.q, at); }
+    return {p, q}; };
+  const fine = quick ? 3 : 1.3, land = seen(G.land, fine), wide = seen(G.land, quick ? 8 : 4), lakes = seen(G.lakes, fine), frame = () => g.setTransform(F.k*dpr, 0, 0, F.k*dpr, -F.x*F.k*dpr, -F.y*F.k*dpr);
+  g.globalCompositeOperation = "source-over"; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); frame(); g.lineJoin = "round";
+  // the ground first, so its colours and its shaded edge stop at the shore, then the sea in under it
+  g.fillStyle = NET_LAND; g.fill(land.p); g.globalCompositeOperation = "source-atop"; for(const o of round) if(o - 180 < F.x + F.w*px && o + 180 > F.x) g.drawImage(G.tint, G.box[0] + o, ...G.box.slice(1));
+  g.strokeStyle = "rgba(30,44,40,.22)"; g.lineWidth = 5*px; g.stroke(wide.q); g.globalCompositeOperation = "destination-over";
+  for(const [w, a] of [[6, .08], [12, .06], [20, .05]]){ g.strokeStyle = `rgba(150,196,206,${a})`; g.lineWidth = w*px; g.stroke(wide.q); }      // shallow water along the coast
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = NET_SEA; g.fillRect(0, 0, c.width, c.height); frame(); g.globalCompositeOperation = "source-over";
+  g.strokeStyle = "rgba(255,255,250,.16)"; g.lineWidth = .8*px; g.stroke(seen(G.state, fine).q);
+  g.strokeStyle = "rgba(255,255,250,.36)"; g.lineWidth = px; g.stroke(seen(G.border, fine).q);
+  g.fillStyle = NET_SEA; g.fill(lakes.p); g.strokeStyle = "rgba(240,246,240,.3)"; g.lineWidth = .8*px; g.stroke(lakes.q);      // over the borders that cross them
+  g.strokeStyle = "rgba(240,246,240,.42)"; g.lineWidth = .9*px; g.stroke(land.q);
+  NET.on = Object.assign({dpr, quick}, F);
+}
+/* The painted land, put where the view is now. */
+function layLand(g, F, dpr){
+  const L = NET.on, z = L && F.k/L.k, e = .5/F.k, moving = performance.now() - NET.moved < 120, fits = L && z > .7 && z < 1.6 && L.x <= F.x + e && L.y <= F.y + e && L.x + L.w/L.k >= F.x + F.w/F.k - e && L.y + L.h/L.k >= F.y + F.h/F.k - e;
+  if(!fits || (!moving && (L.quick || L.dpr !== dpr || Math.abs(z - 1) > 1e-6))) paintLand(landFrame(F), moving ? 1 : dpr, moving);
+  const P = NET.on, r = F.k*dpr/(P.k*P.dpr), x = (P.x - F.x)*F.k*dpr, y = (P.y - F.y)*F.k*dpr, c = NET.land; g.setTransform(1, 0, 0, 1, 0, 0);
+  if(r === 1) g.drawImage(c, Math.round(x), Math.round(y)); else { g.imageSmoothingQuality = "low"; g.drawImage(c, x, y, c.width*r, c.height*r); }
+  if(moving && (P.quick || r !== 1)){ clearTimeout(NET.rest); NET.rest = setTimeout(() => { NET.sharpen = true; wakeNet(); }, 150); }
 }
 /* Night over it: worked out every eight pixels and stretched, which is what
    makes dusk soft. The sun is where airport.js has it. */
@@ -129,9 +158,9 @@ function paintNet(){
   const L = $("#netLand"), A = $("#netAir"); if(!L || !VIEW || APV) return;
   const F = netFrame(), dpr = Math.min(2, window.devicePixelRatio || 1), now = AP_CALM.matches ? liveClock() : smoothClock(), D = mapDay(); if(!F.w || !F.h || !(F.k > 0)) return;
   const view = [F.x.toFixed(4), F.y.toFixed(4), F.k.toFixed(4), F.w, F.h, dpr].join();
-  if(NET.view !== view){ paintLand(F, dpr); }
+  if(NET.view && NET.view !== view) NET.moved = performance.now();
   // dusk crosses a phone's width in half an hour of the day, so it need not be redrawn every frame
-  if(NET.view !== view || NET.lights !== cityLights() || Math.abs(now - NET.day) > .15){ const g = netSize(L, F, dpr); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(NET.land, 0, 0); paintDark(g, F, now, dpr); paintCities(g, F, now); NET.day = now; }
+  if(NET.view !== view || NET.sharpen || NET.lights !== cityLights() || Math.abs(now - NET.day) > .15){ const g = netSize(L, F, dpr); layLand(g, F, dpr); NET.sharpen = false; paintDark(g, F, now, dpr); paintCities(g, F, now); NET.day = now; }
   if(NET.view !== view || !NET.labs) NET.labs = netLabels(F);
   NET.view = view;
   const g = netSize(A, F, dpr); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, A.width, A.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);

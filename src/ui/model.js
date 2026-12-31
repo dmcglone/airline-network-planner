@@ -256,9 +256,9 @@ const MODEL_SECTIONS = [
         `Night falls where it would at that hour on 8 June, the day the schedule's
          clocks are set for. Each light is an airport in the planner's table, brighter
          the more passengers it handles in the demand data, on any airline. The
-         colours of the land are painted for the look of it. The outline is coarse:
-         small islands and the Great Lakes are missing, and a coastal airport can sit
-         in the water when you zoom in.`]
+         colours of the land are painted for the look of it. The shoreline is
+         simplified, so some airports on a coast or a small island sit in the water
+         when you zoom in.`]
   },
   {
     id: "airport", page: true, h: "How the airport map works",
@@ -437,7 +437,7 @@ const MODEL_SECTIONS = [
          and 121.391.`,
         `Delay data: US DOT Bureau of Transportation Statistics, Airline On-Time
          Statistics and Delay Causes, January to October 2026.`,
-        `Coastlines and borders in Europe: Natural Earth, in the public domain.`,
+        `Coastlines, lakes and borders: Natural Earth, in the public domain.`,
         `Airport layouts: © OpenStreetMap contributors, openstreetmap.org/copyright,
          under the Open Database Licence. The layout files this site serves are
          offered under the same licence.`,
