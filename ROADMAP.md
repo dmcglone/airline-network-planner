@@ -660,7 +660,9 @@ OpenStreetMap had done most of the job.
   flight, the weather where it lands, and the upgrade and standby lists. Boarding
   now waits for the aircraft to come in and empty, on the Board too, which used to
   say Boarding 45 minutes out whether or not it had landed. The weather and the
-  names are made up. **Next: real weather**, a typical day for each airport, which
+  names are made up. Redrawn the same day after photographs of real gates: flat
+  bands, a fixed header, navy under the airline's colour, tables, and no picture of
+  an aircraft or a window. **Next: real weather**, a typical day for each airport, which
   goes in `fakeDay()` and nowhere else. NASA's POWER climate data is free to use
   with credit, and has not been tried. Left out: a boarding screen with the cabin
   filling up, and designing your own screens.

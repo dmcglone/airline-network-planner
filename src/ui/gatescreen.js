@@ -1,7 +1,11 @@
 /* ================= THE GATE SCREEN =================
-   The monitor over one gate, in the airline's colours: the next flight, the weather
-   where it lands, and the upgrade and standby lists. It turns from one to the next
-   by itself. src/gate.js says what is on it and src/weather.js makes up the weather.
+   The monitor over one gate: the next flight, the weather where it lands, and the
+   upgrade and standby lists. It turns from one to the next by itself. src/gate.js
+   says what is on it and src/weather.js makes up the weather.
+
+   Drawn as the real ones are: flat bands, plain wide letters, tables and no
+   pictures. The header with the city, the status and the gate stays put while the
+   panel under it turns.
 
    Opened from the airport map it keeps the map's clock and its delays; from the
    Board it keeps the Board's. Picking a flight moves that clock to just before it. */
@@ -23,20 +27,17 @@ function openGate(at, fn){
   const d = gsDialog(); d.style.cssText = gsPaint(liveryOf(state));
   d.setAttribute("aria-label", `${gateSaid(name)} at ${cityName(ap)}`);
   d.querySelector(".gs-h").innerHTML = `<b>${esc(gateSaid(name))}</b><span>${esc(GS.place)}</span>`;
-  d.querySelector(".gs-top").innerHTML = `<span class="gs-air1">${finUse(100)}<span>${esc(String(state.brand || BRAND.name))}</span></span><span class="gs-fn"></span><span>${esc(gateSaid(name))}</span>`;
   if(!d.open) d.showModal();
   const on = gsFlight(), want = fn && leave.find(p => p.b.fn === fn); if(want && on.p !== want) gsShow(fn); else if(want) GS.pick = fn;
   gsDraw(); clearInterval(GS.timer); GS.timer = setInterval(() => guard(gsDraw), 250);
 }
-/* The airline's colour fills the screen under white letters, darkened until they
-   read. A colour as light as yellow would turn to mud, so it stays as it is, with
-   dark letters and dark bands. */
+/* The header is the airline's colour, darkened until white letters read on it. A
+   colour as light as yellow keeps its brightness and takes dark letters. Below it
+   every airline has navy, as most real gates do: it sits well under any colour. */
 function gsPaint(lv){
-  const own = lv.color, T = liveryTones(own), tail = (lv.parts || {}).tail, light = lvLum(lvRgb(own)) > 0.34;
-  const g = light ? own : lvTone(own, "#FFFFFF", 5.6, -1).hex, ink = light ? lvMix(own, "#000000", 0.1) : "#FFFFFF", foot = light ? ink : lvMix(g, "#000000", 0.66);
-  const V = {g, ink, foot, "foot-ink": light ? lvMix(own, "#FFFFFF", 0.7) : ink, top: light ? ink : "#FFFFFF", head: light ? own : T.light, livery: light ? own : T.light, "livery-ink": light ? ink : T.lightInk, fin: tail ? liveryTones(tail)[light ? "dark" : "light"] : "initial",
-    lift: lvMix(g, "#FFFFFF", light ? 0.72 : 0.93), soft: lvMix(g, ink, light ? 0.24 : 0.14), line: lvMix(g, ink, 0.66), call: light ? ink : "#FFD24A", "call-ink": light ? own : "#2A1D00"};
-  return Object.entries(V).map(([k, v]) => `--${/^(livery|livery-ink|fin)$/.test(k) ? k : "gs-" + k}:${v}`).join(";");
+  const own = lv.color, light = lvLum(lvRgb(own)) > 0.34, band = light ? own : lvTone(own, "#FFFFFF", 4.9, -1).hex, ink = light ? lvMix(own, "#0B0F14", 0.06) : "#FFFFFF", body = lvMix(band, "#0F3056", 0.05);
+  const V = {band, ink, gate: lvMix(band, "#000000", light ? 0.84 : 0.72), body, foot: lvMix(body, "#000000", 0.6), soft: "#B4C5D6", line: "rgba(255,255,255,.2)", say: light ? ink : "#FFFFFF", "say-ink": light ? "#FFFFFF" : "#14202B", late: light ? "#FF9C8F" : "#B92318"};
+  return Object.entries(V).map(([k, v]) => `--gs-${k}:${v}`).join(";") + `;--livery:${ink};--fin:${ink};--livery-ink:${band}`;
 }
 function gsDialog(){
   let d = $("#gateScreen"); if(d) return d;
@@ -77,12 +78,11 @@ function gsDraw(){
   const {now, p, w, next} = gsFlight(), here = loc(GS.ap, now), put = (at, html) => { if(GS.was[at] === html) return false; GS.was[at] = html; d.querySelector(at).innerHTML = html; return true; };
   const people = p && gsPeople(p), open = people && w <= GATE.lists && w > 0 && people.first.list.length + people.standby.list.length > 0;
   if(GS.auto && performance.now() - GS.turn > GS_TURN){ const L = GS_PAGES.map(x => x[0]).filter(k => k !== "lists" || open); GS.page = L[(L.indexOf(GS.page) + 1) % L.length]; GS.turn = performance.now(); }
-  put(".gs-fn", p ? esc(flightNo(p.b.fn)) : "");
+  put(".gs-top", gsHead(p, w, p && mod(here, 1440) + w >= 1440));
   put(".gs-clk", hhmm(Math.floor(here)));
   const day = x => mod(here, 1440) + x.w >= 1440 ? " tomorrow" : "";
-  put(".gs-next", next ? `Next at this gate: ${esc(flightNo(next.p.b.fn))} ${esc(cityName(next.p.b.d))}, ${gsTimes(next.p).dep}${day(next)}` : "");
-  const fresh = put(".gs-mid", !p ? `<div class="gs-pg gs-idle">${finUse(100)}<span>${GS.leave.length ? "No more flights here today" : "Nothing leaves from here"}</span></div>` : GS.page === "weather" ? gsWeather(p) : GS.page === "lists" ? gsLists(p, w, people) : gsAbout(p, w, day({w})));
-  if(fresh && p && GS.page === "weather") paintSky(d.querySelector("canvas"), GS.sky, p.b.d, topPaint(dimsOf(p.b.t), p.b.t).tips);
+  put(".gs-next", next ? `Next at this gate: ${esc(flightNo(next.p.b.fn))} ${esc(cityName(next.p.b.d))}, ${gsTimes(next.p).dep}${day(next)}` : p ? "Last flight here today" : "");
+  put(".gs-mid", !p ? `<div class="gs-pg gs-idle">${GS.leave.length ? "No more flights here today" : "Nothing leaves from here"}</div>` : GS.page === "weather" ? gsWeather(p) : GS.page === "lists" ? gsLists(p, w, people) : gsAbout(p, w, day({w})));
   d.querySelectorAll("[data-gspage]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.gspage === GS.page)));
   $("#gsAuto").textContent = GS.auto ? "Pause" : "Play";
   put(".gs-day", (LIVE.left !== null && GS.map ? "" : `<button class="btn sm" data-gsnow="1">Now</button>`) + GS.leave.filter(x => !(GS.map && GS.D) || x.e < dayStart(GS.D) + 1440).map(x => `<button class="gs-f" data-gsfn="${x.b.fn}" aria-pressed="${x === p}"${LIVE.left !== null && GS.map ? " disabled" : ""}><span class="mono">${gsTimes(x).dep}</span> ${esc(x.b.d)}</button>`).join(""));
@@ -91,65 +91,57 @@ const gsPeople = p => { const E = econReady(); if(!E) return null; const C = GS.
 /* The times to show, local. Under five minutes late is on time, as on the Board. */
 const gsTimes = p => { const f = p.b, D = GS.D, out = D ? delayAt(D, p.q, true) : {late: 0, why: ""}, inn = D ? delayAt(D, p.q, false).late : 0;
   return Object.assign(out, {dep: hhmm(out.late ? f.dep + out.late : f.dep), arr: hhmm(f.arr + inn), inn}); };
-const gsCell = (k, v, was) => `<div><span class="gs-k">${k}</span><span class="gs-v">${was ? `<s>${was}</s> ` : ""}${v}</span></div>`;
-const gsCity = (name, more) => `<div class="gs-city" style="--n:${Math.max(7, name.length)}">${esc(name)}</div>${more || ""}`;
+const gsCell = (k, v, was) => `<div><span class="gs-k">${k}${was ? ` <s>${was}</s>` : ""}</span><span class="gs-v">${v}</span></div>`;
+const gsRow = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`, gsMins = n => `${n} minute${n === 1 ? "" : "s"}`;
+/* Where a flight stands: its word, the word's colour, and when it boards. */
+function gsStand(p, w){
+  const board = boardsAt(p.b.t, p.s, p.e), lead = p.e - board, call = finalCall(lead);
+  return {board, lead, at: w <= 0 ? "past" : w <= call ? "final" : w <= lead ? "board" : "wait"};
+}
+function gsHead(p, w, tomorrow){
+  const air = esc(String(state.brand || BRAND.name)), [kind, gate] = gateSaid(GS.name).split(/ (.*)/), box = `<div class="gs-gate" style="--n:${Math.max(2, gate.length)}"><span>${kind}</span><b>${esc(gate)}</b></div>`;
+  if(!p) return `<div class="gs-who"><div class="gs-air1">${finUse(100)}<span>${air}</span></div></div>${box}`;
+  const {at} = gsStand(p, w), late = gsTimes(p).late, to = cityName(p.b.d);
+  const [cls, say] = at === "past" ? ["past", "Departed"] : at === "final" ? ["brd", "Final call"] : at === "board" ? ["brd", "Boarding"] : late ? ["late", `Delayed ${late < 100 ? late + " min" : durHM(late)}`] : ["go", tomorrow ? "Tomorrow" : "On time"];
+  return `<div class="gs-who"><div class="gs-air1">${finUse(100)}<span>${air}</span><span class="gs-fn">${esc(flightNo(p.b.fn))}</span></div><div class="gs-city" style="--n:${Math.max(7, to.length)}">${esc(to)}</div></div><div class="gs-st ${cls}">${say}</div>${box}`;
+}
 
 function gsAbout(p, w, tomorrow){
-  const f = p.b, ap = GS.ap, board = boardsAt(f.t, p.s, p.e), lead = p.e - board, D = GS.D, d = gsTimes(p), stay = p.e - p.s, to = cityName(f.d);
-  const [cls, say] = w <= 0 ? ["past", "Departed"] : w <= finalCall(lead) ? ["brd", "Final call"] : w <= lead ? ["brd", "Boarding"] : d.late ? ["late", `Delayed ${d.late < 100 ? d.late + " minutes" : durHM(d.late)}`] : tomorrow ? ["go", "Tomorrow"] : ["go", "On time"];
-  const from = cityName(p.a.o), lands = hhmm(loc(ap, p.s)), storm = /^storm/.test(d.why) ? `Held by the storm at ${cityName(D.storm.at)}. ` : "";
+  const f = p.b, ap = GS.ap, {board, lead, at} = gsStand(p, w), d = gsTimes(p), stay = p.e - p.s, x = gsSky(p), left = Math.max(1, Math.ceil(w)), till = Math.ceil(w - lead);
+  const head = at === "past" ? "This flight has left" : at === "final" ? `Leaves in ${gsMins(left)}` : at === "board" ? `Now boarding, leaves in ${gsMins(left)}` : till <= 90 ? `Boards in ${gsMins(till)}` : `Boards at ${hhmm(loc(ap, board))}${tomorrow}`;
+  const from = cityName(p.a.o), lands = hhmm(loc(ap, p.s)), storm = /^storm/.test(d.why) ? `Held by the storm at ${cityName(GS.D.storm.at)}. ` : "";
   const line = w <= 0 ? `Left at ${d.dep}.` : storm + (w <= stay ? `Your ${f.t} is at the gate.` : d.why && !storm ? `Waiting for its aircraft, due from ${from} at ${lands}.` : `Your ${f.t} arrives from ${from} at ${lands}.`);
-  const air = GS.air[f.t] || (GS.air[f.t] = liverySideView(state.fleet.find(x => x.t === f.t) || SPEC[f.t], 900));
-  return `<div class="gs-pg gs-about">${gsCity(to)}<div class="gs-st ${cls}">${say}</div>`
-    + `<div class="gs-cells">${gsCell("Boards", hhmm(loc(ap, board)))}${gsCell("Departs", d.dep, d.late ? hhmm(f.dep) : "")}${gsCell("Arrives", d.arr, d.inn ? hhmm(f.arr) : "")}</div>`
-    + `<div class="gs-line">${esc(line)}</div><div class="gs-plane" aria-hidden="true">${air}</div></div>`;
+  return `<div class="gs-pg gs-two"><div class="gs-main"><div><div class="gs-big">${head}</div><div class="gs-line">${esc(line)}</div></div>`
+    + `<div class="gs-cells">${gsCell("Boards", hhmm(loc(ap, board)))}${gsCell("Departs", d.dep, d.late ? hhmm(f.dep) : "")}${gsCell("Arrives", d.arr, d.inn ? hhmm(f.arr) : "")}</div></div>`
+    + `<dl class="gs-facts">${gsRow("Aircraft", esc(f.t))}${gsRow("Flight time", `${Math.floor(f.blkMin/60)} h ${Math.round(f.blkMin%60)} min`)}${gsRow("Weather there", `${wxIcon(x)}${x.f}°F`)}</dl></div>`;
 }
+/* The weather where a flight lands, when it lands or `h` hours after. */
+function gsSky(p, h = 0){ const D = GS.D, t = (D ? D.arr[p.q] : p.b.depU + p.b.blkMin) + h*60; return Object.assign(weatherAt(p.b.d, D ? t : mod(t, 1440), D), {clock: loc(p.b.d, t)}); }
 function gsWeather(p){
-  const f = p.b, D = GS.D, lands = D ? D.arr[p.q] : f.depU + f.blkMin, x = GS.sky = weatherAt(f.d, D ? lands : mod(lands, 1440), D);
-  return `<div class="gs-pg gs-wx"><div>${gsCity(cityName(f.d))}<div class="gs-line">When you land, ${gsTimes(p).arr}</div>`
-    + `<div class="gs-temp">${x.f}°<small>F</small> <i>${x.c}°C</i></div><div class="gs-sky">${x.say}</div><div class="gs-cells">${gsCell("High", x.hi + "°")}${gsCell("Low", x.lo + "°")}</div></div>`
-    + `<div class="gs-win"><canvas role="img" aria-label="${x.say}, through an aircraft window"></canvas></div></div>`;
+  const x = gsSky(p), on = 60 - mod(Math.round(x.clock), 60), later = [0, 3, 6, 9, 12].map(h => gsSky(p, h + on/60));
+  return `<div class="gs-pg gs-two"><div class="gs-main"><div class="gs-big">When you land, ${gsTimes(p).arr}</div><div class="gs-temp">${wxIcon(x)}<b>${x.f}°F</b><span>${x.c}°C</span></div><div class="gs-sky">${x.say}<span>High ${x.hi}°, low ${x.lo}°</span></div></div>`
+    + `<div class="gs-tab gs-later">${later.map(l => `<div><span>${hhmm(Math.round(l.clock))}</span><span>${wxIcon(l)}${l.say}</span><span>${l.f}°</span></div>`).join("")}</div></div>`;
 }
 function gsLists(p, w, L){
-  const wait = t => `<div class="gs-pg gs-idle"><span>${t}</span></div>`;
+  const wait = t => `<div class="gs-pg gs-idle">${t}</div>`;
   if(!L) return wait("Working out who is on board…");
   if(w <= 0) return wait("This flight has gone");
   if(w > GATE.lists) return wait(`The lists open at ${hhmm(loc(GS.ap, p.e - GATE.lists))}`);
-  const box = (title, x) => { const done = x.list.filter(n => n.at >= w), rest = x.list.filter(n => n.at < w);
-    return `<div class="gs-list"><b>${title}</b><span class="gs-k">${fmt(x.taken + (x.of < L.standby.of ? done.length : Math.min(done.length, x.left)))} of ${fmt(x.of)} seats taken</span>`
-      + (done.map(n => `<div class="ok"><span>${n.name}</span><span>Cleared</span><span>${n.seat}</span></div>`).join("") + rest.map((n, i) => `<div><span>${i + 1}. ${n.name}</span><span>Waiting</span><span></span></div>`).join("") || `<p>Nobody waiting</p>`) + `</div>`; };
-  return `<div class="gs-pg gs-lists">${L.first.of ? box("Upgrades to First", L.first) : ""}${box("Standby", L.standby)}</div>`;
+  const box = (title, x) => { const done = x.list.filter(n => n.at >= w), rest = x.list.filter(n => n.at < w), free = x.of - x.taken - (x.of < L.standby.of ? done.length : Math.min(done.length, x.left));
+    return `<div class="gs-tab"><h3>${title}<span><b>${fmt(free)}</b> seat${free === 1 ? "" : "s"} left</span></h3>`
+      + (x.list.length ? `<div class="gs-th"><span></span><span>Name</span><span>Seat</span></div>` : "")
+      + (done.map(n => `<div class="ok"><span>Cleared</span><span>${n.name}</span><span>${n.seat}</span></div>`).join("") + rest.map((n, i) => `<div><span>${i + 1}</span><span>${n.name}</span><span></span></div>`).join("") || `<p>Nobody waiting</p>`) + `</div>`; };
+  return `<div class="gs-pg gs-lists">${L.first.of ? box("First class upgrades", L.first) : ""}${box("Standby", L.standby)}</div>`;
 }
 
-/* ----- the view on the weather screen -----
-   What a window seat shows on the way down: sky by the sun's height there, cloud by
-   the weather, the country below and the end of the wing in the type's paint. */
-const SKY = [[-0.3, "#04070F", "#0A1122", "#131D33"], [-0.1, "#0D1630", "#2A3157", "#5D4A63"], [0, "#2B437A", "#A2759A", "#F09A5C"], [0.12, "#4B7DBE", "#A9BEDB", "#FBD9A6"], [0.35, "#2F78C4", "#79B3E4", "#D3E8F5"], [1, "#1F68BC", "#66A9E2", "#CBE4F5"]];
-function skyAt(up){ let i = 1; while(i < SKY.length - 1 && SKY[i][0] < up) i++; const a = SKY[i-1], b = SKY[i], t = Math.max(0, Math.min(1, (up - a[0])/(b[0] - a[0]))); return [1, 2, 3].map(k => lvMix(b[k], a[k], t)); }
-function paintSky(c, x, ap, tips){
-  if(!c) return; const dpr = Math.min(2, window.devicePixelRatio || 1), W = c.width = Math.max(40, Math.round(c.clientWidth*dpr)), H = c.height = Math.max(40, Math.round(c.clientHeight*dpr)), g = c.getContext("2d");
-  let seed = 3; for(const k of ap) seed = seed*31 + k.charCodeAt(0); const r = relRandom(seed), day = Math.max(0, Math.min(1, (x.up + 0.12)/0.32)), wet = x.sky === "rain" || x.sky === "storm", dull = x.cover > 0.7 ? (x.cover - 0.45)*1.25 : 0, hor = H*0.62;
-  const grey = lvMix(x.sky === "storm" ? "#3D4650" : wet ? "#77838D" : "#AEB9C2", "#0B1018", 0.12 + 0.88*day), S = skyAt(x.up).map(k => lvMix(grey, k, dull));
-  const sky = g.createLinearGradient(0, 0, 0, hor); S.forEach((k, i) => sky.addColorStop([0, 0.6, 1][i], k)); g.fillStyle = sky; g.fillRect(0, 0, W, H);
-  const glow = (px, py, R, col, a) => { const f = g.createRadialGradient(px, py, 0, px, py, R); f.addColorStop(0, `rgba(${col},${a})`); f.addColorStop(1, `rgba(${col},0)`); g.fillStyle = f; g.fillRect(px - R, py - R, 2*R, 2*R); };
-  if(day < 0.35 && !dull) for(let i = 0; i < 90; i++){ g.fillStyle = `rgba(255,255,255,${(0.9 - day*2.4)*r()})`; const s = W*(0.002 + r()*0.004); g.fillRect(r()*W, r()*hor*0.9, s, s); }
-  if(!dull){ const px = W*0.36, py = hor - Math.max(-0.05, x.up)*H*0.55; if(x.up > -0.05){ glow(px, py, W*0.8, "255,240,205", 0.55); glow(px, py, W*0.17, "255,253,240", 1); } else { glow(W*0.36, H*0.2, W*0.3, "205,220,255", 0.25); g.fillStyle = "#EEF2FA"; g.beginPath(); g.arc(W*0.36, H*0.2, W*0.045, 0, 7); g.fill(); } }
-  // the country, further off the paler
-  const dry = apDry(ap), lie = AP[ap][2], land = (dry ? ["#B9A184", "#A98A63", "#8E7048"] : ["#7E9C8F", "#5E8468", "#476B45"]).map((k, i) => lvMix(lvMix("#0A1018", k, 0.88*(1 - day)), S[2], [0.45, 0.7, 0.9][i])), hills = dry || Math.abs(lie) > 39 ? 0.05 : 0.018;
-  land.forEach((k, j) => { g.fillStyle = k; g.beginPath(); g.moveTo(0, H); const y0 = hor + H*[0, 0.055, 0.15][j], p = [r()*6, r()*6, r()*6]; for(let i = 0; i <= 40; i++){ const u = i/40; g.lineTo(u*W, y0 - H*hills*[1.2, 0.8, 0.4][j]*(Math.sin(u*7 + p[0]) + 0.6*Math.sin(u*15 + p[1]) + 0.35*Math.sin(u*31 + p[2]))); } g.lineTo(W, H); g.fill(); });
-  if(day < 0.5) for(let i = 0; i < 170; i++){ const v = r()*r(), y = hor + H*(0.07 + v*0.32), px = W*(0.5 + (r() - 0.5)*(0.5 + v*1.4)); g.fillStyle = `rgba(255,${200 + r()*40 | 0},${130 + r()*60 | 0},${(1 - day*2)*(0.35 + r()*0.6)})`; const s = W*(0.004 + v*0.008); g.fillRect(px, y, s, s*0.7); }
-  const haze = g.createLinearGradient(0, hor - H*0.06, 0, hor + H*0.14), hz = lvRgb(S[2]).join(); haze.addColorStop(0, `rgba(${hz},0)`); haze.addColorStop(0.4, `rgba(${hz},.75)`); haze.addColorStop(1, `rgba(${hz},0)`); g.fillStyle = haze; g.fillRect(0, hor - H*0.06, W, H*0.2);
-  // cloud: heaps with a lit top and a flat, darker foot
-  const lamp = 0.1 + 0.9*Math.max(0, Math.min(1, (x.up + 0.14)/0.2)), gold = Math.max(0, Math.min(1, (0.3 - x.up)/0.25)), lit = lvRgb(lvMix(lvMix(lvMix("#FFD9B4", "#FFFFFF", gold), grey, 1 - dull*0.75), "#141B29", lamp)), foot = lvRgb(lvMix(lvMix(lvMix("#B08F9C", "#9FB0C2", gold), grey, 1 - dull*0.6), "#0C121D", lamp));
-  const puff = (px, py, R, col, a) => { const f = g.createRadialGradient(px, py - R*0.2, R*0.1, px, py, R); f.addColorStop(0, `rgba(${col},${a})`); f.addColorStop(0.55, `rgba(${col},${a*0.7})`); f.addColorStop(1, `rgba(${col},0)`); g.fillStyle = f; g.beginPath(); g.arc(px, py, R, 0, 7); g.fill(); };
-  const heap = (px, py, s) => { const L = Array.from({length: 26}, () => { const u = r()*2 - 1; return [px + u*s, py - (1 - u*u)*s*0.42*r(), s*(0.16 + 0.2*(1 - Math.abs(u))*r() + 0.05)]; }); for(const [a, b, R] of L) puff(a, b + R*0.45, R*1.1, foot, 0.5); for(const [a, b, R] of L.sort((a, b) => a[1] - b[1])) puff(a, b, R, lit, 0.62); };
-  const n = Math.round(x.cover*9); if(x.cover > 0.1 && x.cover < 0.7) for(let i = 0; i < n; i++){ const v = i/n; heap(W*(r()*1.2 - 0.1), hor*(0.94 - v*0.62), W*(0.1 + v*0.3)); }
-  if(dull) for(let i = 0; i < 46; i++){ const y = hor*(0.86*r()*r()), R = W*(0.16 + r()*0.26); puff(r()*W, y, R, r() < 0.45 ? lit : foot, 0.34); }
-  if(x.sky === "storm"){ glow(W*0.32, hor*0.55, W*0.5, "214,226,255", 0.5); g.strokeStyle = "#F4F7FF"; g.lineWidth = W*0.009; g.lineJoin = "round"; g.beginPath(); let px = W*0.33, py = hor*0.38; g.moveTo(px, py); while(py < hor*1.02){ px += (r() - 0.5)*W*0.09; py += H*0.045; g.lineTo(px, py); } g.stroke(); }
-  // the wing, from the lower right out to its tip
-  const P = pts => { g.beginPath(); pts.forEach(([a, b], i) => i ? g.lineTo(a*W, b*H) : g.moveTo(a*W, b*H)); g.closePath(); }, dim = k => lvMix(k, "#0B1018", 0.16 + 0.84*Math.max(day, 0)*(1 - dull*0.25));
-  P([[1.02, 0.775], [0.3, 0.7], [0.27, 0.712], [0.34, 0.735], [1.02, 0.985]]); const wing = g.createLinearGradient(0, H*0.7, 0, H*0.98); wing.addColorStop(0, dim("#EEF2F5")); wing.addColorStop(1, dim("#A9B4BD")); g.fillStyle = wing; g.fill();
-  g.strokeStyle = dim("#8A97A2"); g.lineWidth = Math.max(1, W*0.004); g.beginPath(); g.moveTo(W*0.42, H*0.742); g.lineTo(W*1.02, H*0.925); g.stroke();
-  P([[0.275, 0.708], [0.185, 0.53], [0.222, 0.525], [0.35, 0.707], [0.33, 0.722]]); g.fillStyle = dim(tips || "#E7ECF0"); g.fill();
-  if(wet){ g.lineCap = "round"; for(let i = 0; i < 90; i++){ const px = r()*W, py = r()*H, l = H*(0.02 + r()*0.05); g.strokeStyle = `rgba(232,240,248,${0.12 + r()*0.3})`; g.lineWidth = W*(0.003 + r()*0.004); g.beginPath(); g.moveTo(px, py); g.lineTo(px + l*0.9, py + l*0.35); g.stroke(); } }
+/* The sky as a sign, in one colour like the rest of the screen. */
+const WX_CLOUD = '<path d="M6.8 19a4.3 4.3 0 0 1-.7-8.5 5.9 5.9 0 0 1 11.3-.9A4.8 4.8 0 0 1 17 19z"/>', WX_WET = '<path d="M6.6 15a3.8 3.8 0 0 1-.5-7.5 5.6 5.6 0 0 1 10.7-.8A4.3 4.3 0 0 1 16.8 15z"/>';
+const WX_SUN = '<circle cx="12" cy="12" r="4.6"/><path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3M4.8 4.8l2.1 2.1M17.1 17.1l2.1 2.1M19.2 4.8l-2.1 2.1M6.9 17.1l-2.1 2.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>', WX_MOON = '<path d="M19.6 15.2A8.4 8.4 0 0 1 9 4.4a8.4 8.4 0 1 0 10.6 10.8z"/>';
+function wxIcon(x){
+  const body = x.sky === "clear" ? (x.up > 0 ? WX_SUN : WX_MOON)
+    : x.sky === "few" ? `<g transform="translate(10.5 -.5) scale(.56)" opacity=".75">${x.up > 0 ? WX_SUN : WX_MOON}</g><g transform="translate(-.6 1.6)">${WX_CLOUD}</g>`
+    : x.sky === "cloud" ? WX_CLOUD
+    : x.sky === "rain" ? WX_WET + '<path d="M8 17.8l-1.3 3.4M12.4 17.8l-1.3 3.4M16.8 17.8l-1.3 3.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
+    : WX_WET + '<path d="M12.9 12.4 8.6 18.3h2.9l-1 4.5 4.6-6.3h-3z" stroke="var(--gs-body)" stroke-width="1.1" paint-order="stroke"/>';
+  return `<svg class="gs-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${body}</svg>`;
 }

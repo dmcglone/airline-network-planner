@@ -668,8 +668,10 @@ def check_start(b, page_url):
     look = """()=>({brand: state.brand, code: state.code, sta: STA.join(), roles: JSON.stringify(state.roles), routes: state.routes.map(r => r.o + r.d + JSON.stringify(r.mix)).join(), color: state.livery.color, color2: state.livery.color2 || '',
         fails: failsOf(M), short: M.fleet.reduce((a, f) => a + f.short, 0), air: M.totals.totalFleet, deps: M.totals.deps, tab, open: !$('#welcome').hidden})"""
     def say(name, good, fine, bad): out.append((name, bool(good), fine if good else json.dumps(bad, ensure_ascii=False)[:500]))
-    def page(route=None, **o):
-        sp = b.new_context(**(o or {"viewport": {"width": 1440, "height": 900}})).new_page(); sp.set_default_timeout(15000); sp.on("pageerror", lambda e: errs.append(str(e)))
+    # The map opens on the side of the Atlantic the visitor's clock says. GitHub's runs
+    # on UTC, so until 1 Jan 2027 this clicked for Denver on a map of Europe there.
+    def page(route=None, zone="America/New_York", **o):
+        sp = b.new_context(timezone_id=zone, **(o or {"viewport": {"width": 1440, "height": 900}})).new_page(); sp.set_default_timeout(15000); sp.on("pageerror", lambda e: errs.append(str(e)))
         if route: sp.route("**/demand.*.json", route)
         return sp
     def settle(sp): sp.wait_for_timeout(180); sp.wait_for_function(ready)
@@ -713,12 +715,16 @@ def check_start(b, page_url):
         held = []; sp = page(lambda x: held.append(x)); sp.goto(page_url); sp.wait_for_function("()=>!$('#welcome').hidden && !!M"); home(sp, "SEA"); w = sp.evaluate("()=>[ST.home, ST.offer.length, $('#stCap').innerText]"); held[0].continue_(); settle(sp); z = sp.evaluate("()=>[ST.home, ST.offer.length, ST.picks.size]"); sp.close()
         sp = page(lambda x: x.abort()); sp.goto(page_url); sp.wait_for_function("()=>typeof demandSettled !== 'undefined' && demandSettled && !!M"); home(sp, "SEA"); sp.click("#stGo"); sp.wait_for_timeout(500); v = sp.evaluate(look); sp.close()
         say("without the figures", w[:2] == ["SEA", 0] and "Working out" in w[2] and z[0] == "SEA" and z[1] and z[2] and (v["sta"], v["routes"], v["open"]) == ("SEA", "", False), "a home picked early gets its routes when they land, and one can start without them", [w, z, v])
+        # a clock in Europe opens on Europe, and America is one button away
+        sp = page(zone="Europe/London"); sp.goto(page_url); settle(sp); sides = "()=>['DEN', 'LHR'].map(c => { const [x, y] = startXY(ST.F, netAt(c)); return x > 0 && y > 0 && x < ST.F.w && y < ST.F.h; })"
+        e = sp.evaluate(sides); sp.click("[data-stview='0']"); sp.wait_for_timeout(150); m = sp.evaluate(sides); sp.mouse.click(*sp.evaluate(at, "DEN")); sp.wait_for_timeout(200); d = sp.evaluate("()=>[ST.home, ST.picks.size]"); sp.close()
+        say("from Europe", e == [False, True] and m == [True, False] and d[0] == "DEN" and d[1], "a clock in London opens on Europe, and one button moves it to America", [e, m, d])
         # a phone, by touch
         sp = page(viewport={"width": 375, "height": 740}, is_mobile=True, has_touch=True); sp.goto(page_url); settle(sp); sp.touchscreen.tap(*sp.evaluate(at, "SEA")); sp.wait_for_timeout(200); t = sp.evaluate("()=>[ST.home, ST.picks.size]")
         fit = sp.evaluate("""()=>{ const p = $('.welcome-inner').getBoundingClientRect(), inside = [...document.querySelectorAll('.welcome-inner *')].filter(x => x.getBoundingClientRect().height && !x.closest('svg,.lv-sw,.aclist')).filter(x => { const r = x.getBoundingClientRect(); return r.bottom > p.bottom + 1 || r.right > p.right + 1; }).map(x => x.id || x.className || x.tagName);
             $('#welcome').scrollTo(0, 0); const g = $('#stGo').getBoundingClientRect(); return [document.documentElement.scrollWidth - innerWidth, inside.slice(0, 5), g.top > 0 && g.bottom <= innerHeight]; }"""); sp.tap("#stGo"); settle(sp); h = sp.evaluate(look); sp.close()
         say("on a phone", t[0] == "SEA" and t[1] and fit == [0, [], True] and h["sta"] == "SEA" and not h["open"], "a tap picks the home, the panel holds everything, and the button stays in reach", [t, fit, h])
-    except Exception as e: out.append(("ran", False, repr(e)[:400]))
+    except Exception as e: out.append(("ran", False, f"line {e.__traceback__.tb_lineno}: {e!r}"[:400]))
     if errs: out.append(("page errors", False, "; ".join(errs)[:300]))
     return out
 
@@ -1045,17 +1051,23 @@ GATE_DAY = """()=>{
 }"""
 
 GATE_LOOK = """async ()=>{
-  // Every city the airline flies to and the forty longest names there are, in both
-  // shapes of the screen: nothing may run out of it or under the aircraft. Then the letters in every livery colour.
-  const ap = STA[0], X = airportDay(ap, null), i = X.stops.find(p => p.st).st.i, seen = new Set(), bad = []; let n = 0; LIVE.speed = 0; openGate({ap, i}); GS.auto = false; const p0 = GS.leave[0], own = GS.leave;
-  const long = Object.keys(AP).sort((a, b) => cityName(b).length - cityName(a).length).slice(0, 40).map(d => ({d, t: p0.b.t}));
-  for(const f of M.flights.concat(long)){ const k = f.d; if(seen.has(k)) continue; seen.add(k); n++; GS.leave = [Object.assign({}, p0, {b: Object.assign({}, p0.b, {d: f.d, t: f.t})})];
-    for(const page of ["flight", "weather"]){ GS.page = page; gsDraw(); const box = $(".gs-mid").getBoundingClientRect(), air = $(".gs-plane svg"), up = air && air.getBoundingClientRect(), win = $(".gs-win") && $(".gs-win").getBoundingClientRect();
-      for(const e of document.querySelectorAll(".gs-city,.gs-cells,.gs-line,.gs-st,.gs-temp,.gs-sky")){ const range = document.createRange(); range.selectNodeContents(e); for(const r of range.getClientRects()) if(r.right > box.right - 2 || r.bottom > box.bottom + 1 || (win && r.right > win.left && r.bottom > win.top) || (up && page === "flight" && r.right > up.left + 4 && r.bottom > up.top + up.height*0.55)) bad.push(`${cityName(f.d)}, ${page}`); } } }
-  GS.leave = own; $("#gateScreen").close(); const dull = [];
-  for(const hex of LIVERY_PALETTE.map(p => p[1]).concat("#F5C400", "#FFFFFF", "#000000", "#FF5A00", "#7ED957", "#5BB8F0", "#808080", "#E6007E")){ const v = Object.fromEntries(gsPaint(Object.assign({}, liveryOf(state), {color: hex})).split(";").map(x => x.split(":"))), c = (a, b) => lvContrast(lvRgb(v["--gs-" + a]), lvRgb(v["--gs-" + b]));
-    if(c("ink", "g") < 4.5 || c("ink", "lift") < 4.5 || c("soft", "g") < 3.5 || c("foot-ink", "foot") < 4.5 || c("head", "top") < 3.5 || c("call-ink", "call") < 4.5) dull.push(hex); }
-  return {n, bad: [...new Set(bad)], dull};
+  // Every city the airline flies to and the forty longest names there are, on the
+  // latest flight of a late day, when the most has to fit, and the longest lists there
+  // can be: no words may touch other words or leave their band. Then every livery colour.
+  const ap = STA[0], was = $('#liveLate').checked; $('#liveLate').checked = true; LIVE.speed = 0; const X = airportDay(ap, mapDay()), late = p => gsLate(p), seen = new Set(), bad = []; let n = 0;
+  function gsLate(p){ return delayAt(mapDay(), p.q, true).late; }
+  const p0 = X.stops.filter(p => p.st).sort((a, b) => late(b) - late(a))[0]; openGate({ap, i: p0.st.i}, p0.b.fn); GS.auto = false; LIVE.clock = mod(p0.e - 50, 1440);
+  const long = Object.keys(AP).sort((a, b) => cityName(b).length - cityName(a).length).slice(0, 40), all = [...new Set(M.flights.map(f => f.d).concat(long))], after = Object.assign({}, p0, {e: p0.e + 200, b: Object.assign({}, p0.b, {id: -1, fn: 9999, d: long[0]})});
+  const who = (k, at) => Array.from({length: k}, (_, i) => ({name: "MCG/W", seat: i < 3 ? "28F" : "", at: i < 3 ? 70 : -1})); GS.lists = new Map([[p0.b.id, {first: {of: 20, taken: 17, left: 3, list: who(7)}, standby: {of: 180, taken: 150, left: 30, list: who(6)}}]]);
+  const look = name => { const R = []; for(const band of ["top", "mid", "bot"]){ const box = $(".gs-" + band).getBoundingClientRect(), walk = document.createTreeWalker($(".gs-" + band), NodeFilter.SHOW_TEXT);
+      while(walk.nextNode()){ const t = walk.currentNode, range = document.createRange(), cut = t.parentElement.closest(".gs-next,.gs-air1>span"), c = cut && cut.getBoundingClientRect(); if(!t.data.trim()) continue; range.selectNodeContents(t); const own = t.parentElement.closest('.gs-who,.gs-gate,.gs-main,.gs-facts,.gs-tab'), edge = own ? own.getBoundingClientRect().right + 1 : box.right - 2;
+        for(const r of range.getClientRects()){ const q = {l: r.left, r: c ? Math.min(r.right, c.right) : r.right, t: r.top + r.height*0.16, b: r.bottom - r.height*0.16, s: t.data, node: t}; if(q.r > edge || q.l < box.left + 2 || q.b > box.bottom || q.t < box.top) bad.push(`${name}: "${q.s}" runs out`); R.push(q); } } }
+    R.forEach((a, i) => R.slice(i + 1).forEach(b => { if(a.node !== b.node && a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) bad.push(`${name}: "${a.s}" on "${b.s}"`); })); n++; };
+  for(const d of all){ GS.leave = [Object.assign({}, p0, {a: Object.assign({}, p0.a, {o: d}), b: Object.assign({}, p0.b, {d})}), after]; for(const page of ["flight", "weather"]){ GS.page = page; gsDraw(); look(`${cityName(d)}, ${page}`); } }
+  GS.page = "lists"; gsDraw(); look("the lists"); const rows = document.querySelectorAll(".gs-lists .gs-tab>div:not(.gs-th)").length, by = late(p0); $("#gateScreen").close(); $('#liveLate').checked = was; const dull = [];
+  for(const hex of LIVERY_PALETTE.map(p => p[1]).concat("#F5C400", "#FFFFFF", "#000000", "#FF5A00", "#7ED957", "#5BB8F0", "#808080", "#E6007E")){ const v = Object.fromEntries(gsPaint(Object.assign({}, liveryOf(state), {color: hex})).split(";").map(x => x.split(":"))), c = (a, b) => lvContrast(lvRgb(v["--gs-" + a] || a), lvRgb(v["--gs-" + b]));
+    if(c("ink", "band") < 4.5 || c("ink", "gate") < 4.5 || c("#FFFFFF", "body") < 7 || c("soft", "body") < 4.5 || c("#FFFFFF", "foot") < 7 || c("say-ink", "say") < 7 || c("late", "say") < 4.5) dull.push(hex); }
+  return {n: all.length, looks: n, rows, by, bad: [...new Set(bad)], dull};
 }"""
 
 
@@ -1067,7 +1079,7 @@ def check_gate_screen(b, page_url):
     errs = []; sp.on("pageerror", lambda e: errs.append(str(e)))
     ready = lambda: (sp.wait_for_function("()=>typeof demandSettled !== 'undefined' && demandSettled && econReady()"), sp.wait_for_timeout(300))
     seen = "()=>[M.flights.map(f => [f.id, f.depX, f.blkMin, f.gDep, f.gArr].join()).join('|'), JSON.stringify(headline()), JSON.stringify(state)]"
-    now = "()=>GS && {fn: $('.gs-fn').textContent, mid: $('.gs-mid').innerText.replace(/\\s+/g, ' '), clk: $('.gs-clk').textContent, open: $('#gateScreen').open}"
+    now = "()=>GS && {fn: $('.gs-fn').textContent, mid: ($('.gs-top').innerText + ' ' + $('.gs-mid').innerText).replace(/\\s+/g, ' '), clk: $('.gs-clk').textContent, open: $('#gateScreen').open}"
     try:
         sp.goto(page_url); ready(); sp.evaluate("()=>{ startAirline('__example'); dismissHint(true); }"); ready(); was = sp.evaluate(seen)
         r = sp.evaluate(GATE_DAY); good = not r["bad"] and r["n"] > 1500 and r["late"] > 100 and r["waits"] > 50
@@ -1084,8 +1096,8 @@ def check_gate_screen(b, page_url):
         # With a day's delays and a storm on, each row and its gate screen still agree.
         r = sp.evaluate("""async ()=>{ STORM = {at: STA[4], from: 13, hrs: 4}; $('#bIrr').checked = true; const bad = []; let n = 0, late = 0;
           for(const ap of [STA[0], STA[4]]){ boardAp = ap; await wantLayout(ap); drawBoard(); for(const c of [...document.querySelectorAll('#fidsDep [data-gatefn]')]){ const fn = +c.dataset.gatefn, f = M.flights.find(f => f.fn === fn), d = dayDelay(f, true).late, home = dayDelay(f, false).late, cells = c.closest('tr').cells[0].textContent;
-            openGate({ap, label: c.dataset.gate}, fn); GS.auto = false; const at = [...document.querySelectorAll('.gs-v')].map(v => v.textContent), say = $('.gs-st').textContent; n++; if(d) late++;
-            if($('.gs-fn').textContent !== flightNo(fn) || !at[1].endsWith(hhmm(f.dep + d)) || !cells.includes(hhmm(f.dep + d)) || !at[2].endsWith(hhmm(f.arr + home)) || at[1].includes(' ') !== d > 0 || (d ? say === 'On time' : say.startsWith('Delayed'))) bad.push([ap, f.fn, cells, ...at, say].join(' ')); $('#gateScreen').close(); } }
+            openGate({ap, label: c.dataset.gate}, fn); GS.auto = false; const at = [...document.querySelectorAll('.gs-v')].map(v => v.textContent), was = [...document.querySelectorAll('.gs-cells>div')].map(v => (v.querySelector('s') || {textContent: ''}).textContent), say = $('.gs-st').textContent; n++; if(d) late++;
+            if($('.gs-fn').textContent !== flightNo(fn) || at[1] !== hhmm(f.dep + d) || !cells.includes(hhmm(f.dep + d)) || at[2] !== hhmm(f.arr + home) || was[1] !== (d ? hhmm(f.dep) : '') || was[2] !== (home ? hhmm(f.arr) : '') || (d ? say === 'On time' : say.startsWith('Delayed'))) bad.push([ap, f.fn, cells, ...at, say].join(' ')); $('#gateScreen').close(); } }
           STORM = null; $('#bIrr').checked = false; return {n, late, bad}; }"""); good = r["n"] > 150 and r["late"] > 50 and not r["bad"]
         out.append(("a late, stormy day", good, f"{r['n']} rows of the Board, {r['late']} of them late, each the same on its gate screen" if good else json.dumps([r["n"], r["late"], r["bad"][:4]])))
         # From the map: its clock, and a flight picked below the screen moves it.
@@ -1094,8 +1106,8 @@ def check_gate_screen(b, page_url):
         sp.click(f"[data-gsfn='{pick[1]}']"); sp.wait_for_timeout(300); c = sp.evaluate(now); moved = sp.evaluate("fn => { const f = M.flights.find(f => f.fn === fn), w = mod(f.depU - LIVE.clock, 1440); return Math.round(w); }", pick[1]); sp.click("#gsClose"); sp.wait_for_timeout(200); alive = sp.evaluate("()=>!GS && !!APV.raf")
         good = a["fn"] == pick[0] and "Final call" in a["mid"] and a["clk"] == pick[3] and c["fn"] == pick[2] and 0 < moved <= 56 and alive
         out.append(("from the airport map", good, f"{pick[0]} on final call, then {pick[2]} with the map's clock {moved} minutes before it" if good else json.dumps([pick, a, c, moved, alive])))
-        big = sp.evaluate(GATE_LOOK); sp.set_viewport_size({"width":390,"height":844}); small = sp.evaluate(GATE_LOOK); sp.set_viewport_size({"width":1280,"height":900}); bad = big["bad"] + [x + " (phone)" for x in small["bad"]] + big["dull"]
-        out.append(("it all fits and reads", not bad, f"{big['n']} cities on a large screen and a phone, in 16 livery colours" if not bad else "; ".join(bad[:6])))
+        big = sp.evaluate(GATE_LOOK); sp.set_viewport_size({"width":390,"height":844}); small = sp.evaluate(GATE_LOOK); sp.set_viewport_size({"width":1280,"height":900}); bad = big["bad"] + [x + " (phone)" for x in small["bad"]] + big["dull"] + ([] if big["rows"] == 13 and big["by"] >= 30 else [f"only {big['rows']} names, {big['by']} minutes late"])
+        out.append(("it all fits and reads", not bad, f"{big['n']} cities on a large screen and a phone, {big['by']} minutes late, and two full lists, in 16 livery colours" if not bad else "; ".join(bad[:6])))
         w = sp.evaluate("""()=>{ const bad = []; let n = 0; for(const ap of Object.keys(AP)) for(const t of [0, 400, 800, 1200]){ const x = weatherAt(ap, t, null); n++; if(![x.f, x.c, x.hi, x.lo].every(Number.isFinite) || x.f < x.lo || x.f > x.hi || x.lo >= x.hi || x.hi > 118 || x.lo < 10 || !x.say || Math.abs((x.f - 32)/1.8 - x.c) > 0.51) bad.push(ap); }
           const at = STA[1], D = dayOf(M, {at, from: 15, hrs: 3}), mid = (D.shut + D.open)/2; return {n, bad, storm: [weatherAt(at, mid, D).sky, weatherAt(at, D.open + 60, D).sky, weatherAt(at, mid, null).sky, weatherAt(STA[0], mid, D).sky, weatherAt(at, D.open + 600, D).sky]}; }""")
         good = not w["bad"] and w["storm"][:2] == ["storm", "rain"] and "storm" not in w["storm"][2:]
