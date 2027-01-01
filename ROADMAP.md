@@ -654,6 +654,17 @@ OpenStreetMap had done most of the job.
   choosing the aircraft type yourself, more than one base, and the tail mark, all
   of which Settings, Stations and Fleet have.
 
+- **The gate screen.** Built 1 January 2027 (`src/gate.js`, `src/weather.js`,
+  `src/ui/gatescreen.js`). The monitor over one gate, in the airline's colours,
+  opened from a gate on the airport map or a gate number on the Board: the next
+  flight, the weather where it lands, and the upgrade and standby lists. Boarding
+  now waits for the aircraft to come in and empty, on the Board too, which used to
+  say Boarding 45 minutes out whether or not it had landed. The weather and the
+  names are made up. **Next: real weather**, a typical day for each airport, which
+  goes in `fakeDay()` and nowhere else. NASA's POWER climate data is free to use
+  with credit, and has not been tried. Left out: a boarding screen with the cabin
+  filling up, and designing your own screens.
+
 ---
 
 ## Sequencing

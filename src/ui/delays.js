@@ -250,8 +250,5 @@ function wireStorm(){
 function dayDelay(f, leaving){
   const W = dayOf(M, stormNow()), n = W.n;
   if(!W.idx) W.idx = new Map(W.F.map((f, i) => [f.id, i]));
-  const i = W.idx.get(f.id), q = n + i, late = Math.round(leaving ? W.left(q) : W.late[q]);
-  if(late < 5) return {late: 0, why: ""};
-  // Named only when it is most of the reason.
-  return {late, why: W.hold[q] > late/2 ? `storm at ${W.storm.at}` : W.got[q] > late/2 ? `aircraft late from ${W.F[relOf(M).run.prev[i]].o}` : ""};
+  return delayAt(W, n + W.idx.get(f.id), leaving);
 }

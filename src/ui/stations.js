@@ -69,24 +69,24 @@ function drawGateChart(){
     .map(([x0, x1]) => `<i class="tl-bank" style="left:${X(x0)}%;width:${X(x1 - x0)}%"></i>`).join("");
   const ticks = [];
   for(let m = 0; m <= DAY; m += 120) ticks.push(`<span class="tl-tick" style="left:${X(m)}%">${String(m / 60 % 24).padStart(2, "0")}</span>`);
-  const code = state.code || BRAND.code;
+  const code = state.code || BRAND.code, wide = gates.some(g => gateName(ap, g).length > 6) ? " gt-wide" : "";
   let html = `<div class="tl-legend"><span><i class="tl-sw fl"></i>Turn</span><span><i class="tl-sw gt-night"></i>Overnight</span>`
     + (banks.length ? `<span><i class="tl-sw bank"></i>Bank</span>` : "")
     + `<span class="dim">A bar past midnight carries on at the left. Hover a bar for its flights.</span></div>`
-    + `<div class="gt-row tl-head"><div class="gt-lab dim">${esc(ap)}</div>`
+    + `<div class="gt-row${wide} tl-head"><div class="gt-lab dim">${esc(ap)}</div>`
     + `<div class="tl-track tl-axis">${back}${ticks.join("")}</div><div class="gt-end dim">in use</div></div>`;
   let prev = "";
   for(const g of gates){
     let used = 0, bars = "";
     for(const p of byGate.get(g)){
       used += p.e - p.s;
-      const tip = `Gate ${gateName(ap, g)} · in ${code} ${p.a.fn} from ${p.a.o} at ${hhmm(p.s)} · out ${code} ${p.b.fn} to ${p.b.d} at ${hhmm(p.e)}`
+      const tip = `${gateSaid(gateName(ap, g))} · in ${code} ${p.a.fn} from ${p.a.o} at ${hhmm(p.s)} · out ${code} ${p.b.fn} to ${p.b.d} at ${hhmm(p.e)}`
         + ` · ${p.a.t} · ${hrsHM((p.e - p.s) / 60)} on the gate${p.night ? ", overnight" : ""}`;
       bars += pieces(p.s, p.e).map(([x0, x1]) => `<span class="tl-fl${p.night ? " gt-night" : ""}${lvClass(p.a.t)}" style="left:${X(x0)}%;width:${X(x1 - x0)}%"`
         + ` title="${esc(tip)}"><span>${esc(p.a.t)}</span></span>`).join("");
     }
     const conc = key(g)[0];
-    html += `<div class="gt-row${prev && conc !== prev ? " gt-first" : ""}"><div class="gt-lab">${esc(gateName(ap, g))}</div>`
+    html += `<div class="gt-row${wide}${prev && conc !== prev ? " gt-first" : ""}"><div class="gt-lab">${esc(gateName(ap, g))}</div>`
       + `<div class="tl-track">${back}${bars}</div><div class="gt-end">${hrsHM(used / 60)}</div></div>`;
     prev = conc;
   }

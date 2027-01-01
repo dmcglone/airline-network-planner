@@ -83,7 +83,7 @@ function drawRotTimeline(){
         // The engine's own red-eye test, so the chart and the Settings count agree.
         const red = isRedeyeFlight(f);
         const tip = `${state.code || BRAND.code} ${f.fn} · ${f.o}→${f.d} · dep ${hhmm(f.dep)} ${f.o} · arr ${hhmm(f.arr)} ${f.d} `
-          + `(local) · ${hrsHM(f.blk)}${f.gDep && layoutOf(f.o) ? ` · gate ${gateName(f.o, f.gDep)}` : ""}${red ? " · red-eye" : ""}`;
+          + `(local) · ${hrsHM(f.blk)}${f.gDep && layoutOf(f.o) ? ` · ${gateSaid(gateName(f.o, f.gDep), "gate")}` : ""}${red ? " · red-eye" : ""}`;
         bars += seg(`tl-fl${red ? " red" : ""}`, s, e, tip, `<span>${esc(f.d)}</span>`);
         if(i + 1 < L.length){
           const g0 = e, g1 = L[i + 1].s, idle = g1 - g0 >= IDLE_MIN;

@@ -211,6 +211,7 @@ function drawFlightSide(){
   // the end it is at, or going to; nothing when that airport is already on screen
   const X = flightNow(f, liveClock()), endAt = X.up || X.landed ? f.d : f.o, seeAt = APV && APV.ap === endAt ? null : endAt, lateAt = x => { if(!X.D) return ""; const j = X.D.F.findIndex(y => y.id === x.id), v = Math.round(X.D.late[X.q - X.i + j]);
     return v >= REL_LATE ? `<span class="fl-l">+${durHM(v)}</span>` : ""; };
+  const field = APV && APV.Y && APV.ap === f.o ? airportDay(APV.ap, mapDay()) : null, gate = field && field.stops.find(p => p.st && p.b === f);
   const end = (ap, word, t, plan) => `<div><b>${esc(ap)}</b><span>${esc(cityName(ap))}</span><span class="mono">${word} ${hhmm(t)}</span>`
     + (Math.abs(mod(Math.round(t) - plan + 720, 1440) - 720) >= 5 ? `<span class="dim">planned ${hhmm(plan)}</span>` : "") + `</div>`;
   box.innerHTML = `<div class="fl" data-flfn="${f.fn}" data-flday="${esc(X.key)}"><div class="fl-top"><h3>${esc(flightNo(f.fn))}</h3><span class="chip">${esc(f.t)}</span>`
@@ -223,8 +224,9 @@ function drawFlightSide(){
     + `<div class="fl-day"><span class="k">This aircraft today</span>${legs.map(x=>
         `<button class="fl-leg${x===f?" on":""}" data-flgo="${x.fn}"${x===f?` aria-current="true"`:""}><span class="mono">${hhmm(x.dep)}</span><b>${esc(x.o)}–${esc(x.d)}</b><span class="dim">${lateAt(x)}${hrsHM(x.blkMin/60)}</span></button>`).join("")}</div>`
     + (rot ? `<p class="note">${hrsHM(rot.block)} of flying, then overnight at ${esc(cityName(rot.ron))}. Times are local.</p>` : "")
-    + `<div class="fl-go"><button class="btn sm" id="flSeats">Look inside</button><button class="btn sm" data-route="${f.o}|${f.d}">See the route</button>${seeAt ? `<button class="btn sm" id="flSee">See it at ${esc(seeAt)}</button>` : ""}</div></div>`;
+    + `<div class="fl-go"><button class="btn sm" id="flSeats">Look inside</button><button class="btn sm" data-route="${f.o}|${f.d}">See the route</button>${seeAt ? `<button class="btn sm" id="flSee">See it at ${esc(seeAt)}</button>` : ""}${gate ? `<button class="btn sm" id="flGate">See its gate screen</button>` : ""}</div></div>`;
   $("#clrSel").onclick = ()=>{ LIVE.sel=null; if(APV) APV.follow=false; drawMapSide(); drawPlanes(); };
+  if(gate) $("#flGate").onclick = ()=>guard(()=>openGate({ap: APV.ap, i: gate.st.i}, f.fn));
   if(seeAt) $("#flSee").onclick = ()=>guard(()=>openAirport(seeAt, f.fn));
   $("#flSeats").onclick = ()=>{ smType=f.t; smAdding=false; smRenaming=false; goTab("fleet"); const p=$("#cvHost")||$("#seatmapPanel"); if(p) p.scrollIntoView({block:"start"}); };
   box.querySelectorAll("[data-flgo]").forEach(b=>b.onclick=()=>{ LIVE.sel=+b.dataset.flgo; drawMapSide(); drawPlanes(); });

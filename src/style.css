@@ -596,7 +596,7 @@ td.code .fin{ margin-right:5px }
 .wc-name{ font-family:var(--disp); font-size:16px; font-weight:600; }
 /* start your own airline: a form beside the night map, with your aircraft on the apron under it */
 .st-top{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px } .welcome-inner .st-top h2{ font-size:30px; line-height:1.1; margin:0; outline:none }
-.st{ display:grid; grid-template-columns:minmax(290px, 340px) minmax(0, 1fr); grid-template-rows:auto auto auto minmax(236px, 1fr) auto; column-gap:22px }
+.st-form{ display:grid; grid-template-columns:minmax(290px, 340px) minmax(0, 1fr); grid-template-rows:auto auto auto minmax(236px, 1fr) auto; column-gap:22px }
 .st-f{ grid-column:1; padding-bottom:14px; min-width:0 } .st-f > label,.st-routes > b{ display:block; font-size:13px; font-weight:600; margin-bottom:5px }
 .st-f input:not([type]){ width:100%; padding:9px 11px; font-size:15px; border:1px solid var(--line); border-radius:7px; background:var(--surface-2); color:var(--ink) } .st-home .ac{ display:block }
 .st-col{ display:grid; gap:9px } .st-col > div{ display:grid; grid-template-columns:52px 1fr; align-items:center; font-size:13px; font-weight:600 } .st-col > div > div{ display:flex; align-items:center; gap:6px }
@@ -664,7 +664,7 @@ td.code .fin{ margin-right:5px }
   .welcome-grid{ grid-template-columns:1fr; gap:9px; margin:12px 0 6px }
   .welcome-card{ padding:11px 12px; gap:4px }
   .wc-name{ font-size:14.5px }
-  .st{ display:block } .welcome-inner .st-top h2{ font-size:24px } .st-f{ padding-bottom:12px } .st-f input:not([type]){ font-size:16px }
+  .st-form{ display:block } .welcome-inner .st-top h2{ font-size:24px } .st-f{ padding-bottom:12px } .st-f input:not([type]){ font-size:16px }
   .st-map{ height:min(330px, 52vh); min-height:0; border-radius:10px; margin-bottom:12px } .st-cap{ padding:11px 13px 24px } .st-cap b{ font-size:22px } .st-cap span,.st-cap em{ font-size:12.5px; line-height:1.35 }
   .st-plane{ border-radius:10px; margin-bottom:12px; padding:0 4% 7px } .st-list{ max-height:none } .st-list label{ padding:8px 0 }
   .st-col > div > div{ gap:4.5px }
@@ -914,6 +914,7 @@ td.code .fin{ margin-right:5px }
 /* gate chart (Stations): the timeline's track and bars, one row per gate */
 .gt-chart{padding:4px 16px 14px}
 .gt-row{display:grid;grid-template-columns:52px minmax(0,1fr) 64px;align-items:center;min-height:17px}
+.gt-row.gt-wide{grid-template-columns:66px minmax(0,1fr) 64px} .gt-lab{white-space:nowrap}
 .gt-row:hover:not(.tl-head){background:var(--surface-2)}
 .gt-row.gt-first{margin-top:6px}
 .gt-row .tl-track{height:17px}
@@ -921,7 +922,7 @@ td.code .fin{ margin-right:5px }
 .gt-row .tl-fl.gt-night,.tl-sw.gt-night{background:var(--livery);opacity:.38}
 .gt-lab{font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--ink-2)}
 .gt-end{font-family:var(--mono);font-size:11px;color:var(--ink-3);text-align:right}
-@media (max-width:640px){ .gt-row{grid-template-columns:34px minmax(0,1fr) 0} .gt-end{display:none} .gt-row .tl-fl span{display:none} }
+@media (max-width:640px){ .gt-row{grid-template-columns:34px minmax(0,1fr) 0} .gt-row.gt-wide{grid-template-columns:62px minmax(0,1fr) 0} .gt-end{display:none} .gt-row .tl-fl span{display:none} }
 /* Delays: hours as columns against the US figure, buffer steps, late aircraft */
 .dl-kpis{padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px 0} .dl-kpis .kpi{min-width:0} .dl-kpis .knote{white-space:normal;max-width:190px}
 .dh{position:relative;display:flex;gap:2px;height:178px;padding-right:2px}
@@ -962,3 +963,38 @@ td.code .fin{ margin-right:5px }
 .fl-why{margin:8px 0 0;font-size:12.5px;color:var(--ink-2)} .fl-why b{color:var(--bad)} .fl-l{color:var(--bad);font-family:var(--mono);margin-right:7px} #liveStat b.bad{color:var(--bad)}
 .fl-od .dim{font-size:11.5px}
 @media (max-width:640px){ .sh{grid-template-columns:minmax(0,1fr);gap:4px} .sh-row{height:62px} .sh-lab{margin-top:8px} .sh-lab b{font-size:16px} .sh>div:empty{display:none} .sh-axis{margin-top:0} }
+/* the gate screen: one gate's monitor on a dark wall. Its own world, like the Board */
+.fg-b{all:unset;cursor:pointer;border-bottom:1px solid rgba(240,180,41,.45)} .fg-b:hover{border-bottom-color:currentColor} .fg-b:focus-visible{outline:2px solid var(--fink);outline-offset:3px}
+.gs{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:0;color:#DCE3E8;background:radial-gradient(120% 90% at 50% 38%,#38424B 0,#1C232A 55%,#10151A 100%);overflow:auto}
+.gs[open]{display:flex;flex-direction:column;align-items:center;gap:14px} .gs::backdrop{background:#10151A}
+html:has(.gs[open]){overflow:hidden}
+.gs-bar{align-self:stretch;display:flex;align-items:center;gap:14px;padding:12px 18px 0} .gs-h{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;font-size:13px;color:#A9B5BE} .gs-h b{font-family:var(--disp);font-size:23px;font-weight:600;color:#fff}
+.gs .gterm{color:#A9B5BE;border-bottom-color:#7C8993;font-size:12.5px} .gs .gterm:hover{color:#fff;border-bottom-color:#fff}
+.gs .btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.22);color:#EDF2F5} .gs .btn:hover{background:rgba(255,255,255,.16)}
+.gs .btn:focus-visible,.gs-f:focus-visible,.gs .gterm:focus-visible,.gs .seg button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.gs-tv{flex:none;margin:auto 0;width:min(94vw,1500px,calc((100dvh - 212px)*16/9));aspect-ratio:16/9;container-type:size;background:#0A0C0E;border-radius:10px;padding:clamp(5px,.75vw,11px);box-shadow:0 0 0 1px #000,0 1px 0 1px rgba(255,255,255,.12),0 26px 60px -12px rgba(0,0,0,.75),0 0 90px -20px var(--gs-lift)}
+.gs-scr{--u:1cqw;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;border-radius:3px;color:var(--gs-ink);font-family:var(--disp);line-height:1.12;background:linear-gradient(160deg,var(--gs-lift),var(--gs-g) 55%)}
+.gs-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*2);height:calc(var(--u)*7.4);padding:0 calc(var(--u)*3);background:var(--gs-top);color:var(--gs-head);font-size:calc(var(--u)*3.3);font-weight:600;white-space:nowrap}
+.gs-air1{display:flex;align-items:center;gap:calc(var(--u)*1.1);min-width:0} .gs-air1>span{overflow:hidden;text-overflow:ellipsis} .gs-air1 .fin{width:calc(var(--u)*4.6);height:calc(var(--u)*4.6);flex:none;vertical-align:0}
+.gs-mid{flex:1;min-height:0;position:relative}
+.gs-bot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*2);height:calc(var(--u)*5);padding:0 calc(var(--u)*3);background:var(--gs-foot);color:var(--gs-foot-ink);font-size:calc(var(--u)*2.3);white-space:nowrap} .gs-next{overflow:hidden;text-overflow:ellipsis} .gs-clk{font-variant-numeric:tabular-nums;font-weight:600}
+.gs-pg{position:absolute;inset:0;padding:calc(var(--u)*2.6) calc(var(--u)*3)} @media (prefers-reduced-motion:no-preference){.gs-pg{animation:gsin .35s ease-out}} @keyframes gsin{from{opacity:0}}
+.gs-city{font-size:min(calc(var(--u)*11.5),calc(var(--u)*150/var(--n)));font-weight:600;line-height:.95;white-space:nowrap}
+.gs-st{display:inline-block;margin-top:calc(var(--u)*1.3);padding:calc(var(--u)*.35) calc(var(--u)*1.5) calc(var(--u)*.45);border-radius:calc(var(--u)*.5);background:#fff;color:#17602B;font-size:calc(var(--u)*2.9);font-weight:600} .gs-st.late{color:#A3180C} .gs-st.brd{background:var(--gs-call);color:var(--gs-call-ink)} .gs-st.past{color:#46525C}
+.gs-cells{display:flex;gap:calc(var(--u)*5);margin-top:calc(var(--u)*1.9)} .gs-k{display:block;font-size:calc(var(--u)*2.1);color:var(--gs-soft)} .gs-v{display:block;font-size:calc(var(--u)*4.7);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap} .gs-v s{font-weight:400;font-size:.62em;color:var(--gs-soft)}
+.gs-line{text-wrap:balance;max-width:calc(var(--u)*42);margin-top:calc(var(--u)*1.3);font-size:calc(var(--u)*2.3);color:var(--gs-soft)}
+.gs-plane{position:absolute;right:calc(var(--u)*2.4);bottom:calc(var(--u)*1.2);width:calc(var(--u)*52)} .gs-plane::before{content:"";position:absolute;inset:-12% -8% -4%;background:radial-gradient(closest-side,rgba(255,255,255,.42),rgba(255,255,255,0))} .gs-plane svg{position:relative;display:block;width:100%;height:auto}
+.gs-wx{display:flex;justify-content:space-between;gap:calc(var(--u)*3)} .gs-wx .gs-city{font-size:min(calc(var(--u)*7.6),calc(var(--u)*110/var(--n)))} .gs-wx .gs-line{margin-top:calc(var(--u)*.7)}
+.gs-temp{margin-top:calc(var(--u)*.6);font-size:calc(var(--u)*12.5);font-weight:600;line-height:1} .gs-temp small{font-size:.5em;font-weight:600;vertical-align:.66em} .gs-temp i{font-style:normal;font-weight:400;font-size:.36em;color:var(--gs-soft);margin-left:.3em} .gs-sky{font-size:calc(var(--u)*3.8);font-weight:600} .gs-wx .gs-cells{margin-top:calc(var(--u)*.8)} .gs-wx .gs-v{font-size:calc(var(--u)*3.6)}
+.gs-win{flex:none;align-self:center;height:100%;aspect-ratio:.72;padding:calc(var(--u)*1.7);border-radius:42%/31%;background:linear-gradient(115deg,#FBFAF7,#DAD6CE);box-shadow:inset 0 0 calc(var(--u)*.9) rgba(70,60,45,.4)} .gs-win canvas{display:block;width:100%;height:100%;border-radius:40%/30%;box-shadow:0 0 0 calc(var(--u)*.22) rgba(40,36,30,.5)}
+.gs-lists{display:flex;gap:calc(var(--u)*5)} .gs-list{flex:1;min-width:0;font-size:calc(var(--u)*2.6)} .gs-list b{display:block;font-size:calc(var(--u)*4.4);font-weight:600} .gs-list .gs-k{margin-bottom:calc(var(--u)*1)}
+.gs-list div{display:grid;grid-template-columns:1fr auto 3.2em;gap:.8em;padding:calc(var(--u)*.52) 0;border-top:1px solid var(--gs-line);color:var(--gs-soft)} .gs-list div span:last-child{text-align:right;font-weight:600} .gs-list .ok{color:var(--gs-ink);font-weight:600} .gs-list p{margin:0;padding:calc(var(--u)*.6) 0;border-top:1px solid var(--gs-line);color:var(--gs-soft)}
+.gs-idle{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*2);font-size:calc(var(--u)*4.4);text-align:center} .gs-idle .fin{width:calc(var(--u)*12);height:calc(var(--u)*12);--livery:var(--gs-ink);--fin:var(--gs-ink);--livery-ink:var(--gs-g)}
+.gs-ctl{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px} .gs .seg{border-color:rgba(255,255,255,.22)} .gs .seg button{background:rgba(255,255,255,.06);color:#C6D0D7;border-color:rgba(255,255,255,.22)} .gs .seg button[aria-pressed="true"]{background:#fff;color:#12181E}
+.gs-day{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:94vw;padding:0 12px} .gs-f{border:1px solid rgba(255,255,255,.16);border-radius:6px;background:none;color:#C6D0D7;font:inherit;font-size:12.5px;padding:3px 9px;cursor:pointer} .gs-f:hover{border-color:rgba(255,255,255,.5)} .gs-f[aria-pressed="true"]{background:rgba(255,255,255,.16);border-color:#fff;color:#fff} .gs-f:disabled{cursor:default;opacity:.7}
+.gs-note{margin:0 0 12px;font-size:12px;color:#8D9AA4}
+/* on its side a phone gives the whole height to the screen; the buttons are below */
+@media (max-height:520px){.gs-tv{width:min(94vw,calc((100dvh - 64px)*16/9));margin:0 auto}}
+/* a phone held upright gets the tall screen some gates have */
+@media (max-width:700px) and (orientation:portrait){.gs-tv{width:min(94vw,calc((100dvh - 270px)*.74));aspect-ratio:.74} .gs-scr{--u:1.72cqw} .gs-top{font-size:calc(var(--u)*2.7)} .gs-city{font-size:min(calc(var(--u)*10),calc(var(--u)*112/var(--n)))} .gs-cells{gap:calc(var(--u)*3)} .gs-plane{width:calc(var(--u)*62)}
+  .gs-bot{font-size:calc(var(--u)*2)} .gs-wx{display:block} .gs-wx .gs-city{font-size:min(calc(var(--u)*7.6),calc(var(--u)*100/var(--n)))} .gs-win{position:absolute;right:calc(var(--u)*3);bottom:calc(var(--u)*2.4);height:46%} .gs-lists{flex-direction:column;gap:calc(var(--u)*2.2)} .gs-list{flex:none;font-size:calc(var(--u)*2.3)} .gs-list div{padding:calc(var(--u)*.32) 0}}

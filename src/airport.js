@@ -46,6 +46,7 @@ function wantLayout(c){
   return LAYOUT_WAIT.get(c);
 }
 
+const isGate = s => s.kind === 3 || s.kind === 1;
 /* Half metres and differences, back to points in metres. */
 function layoutLine(a){ const o = []; let x = 0, y = 0; for(let i = 0; i + 1 < a.length; i += 2){ x += a[i]; y += a[i+1]; o.push([x/2, y/2]); } return o; }
 function readLayout(j){
@@ -53,6 +54,10 @@ function readLayout(j){
   const st = (j.st || []).map(([name, kind, p], i) => { const q = L(p), e = q[q.length-1]; let k = q.length - 2;
     while(k > 0 && Math.hypot(e[0]-q[k][0], e[1]-q[k][1]) < 9) k--;
     const h = Math.atan2(e[1]-q[k][1], e[0]-q[k][0]); return {i, name, kind, p: q, x: e[0], y: e[1], h, ux: Math.cos(h), uy: Math.sin(h)}; });
+  // A gate can have several lines painted into it, for different aircraft, and only
+  // one of them named. A nose this close to a named gate's is at that gate.
+  const named = st.filter(s => s.name && isGate(s));
+  for(const s of st) if(!s.name){ let d = 15; for(const t of named){ const e = Math.hypot(t.x - s.x, t.y - s.y); if(e < d){ d = e; s.same = t.name; } } }
   const rw = j.rw.map(([ref, w, paved, p]) => { const q = L(p), a = q[0], b = q[q.length-1];
     return {ref, w: w/2, paved: !!paved, p: q, len: Math.hypot(b[0]-a[0], b[1]-a[1]), h: Math.atan2(b[1]-a[1], b[0]-a[0])}; });
   return {code: j.c, rw, tw: all(j.tw), ap: (j.ap || []).map(all), tm: (j.tm || []).map(([n, ...r]) => ({name: n, r: r.map(L)})),
@@ -102,14 +107,19 @@ const roomFor = (A, B, gap) => A.every(p => B.every(q => segGap(p[0], p[1], q[0]
    a real stand: a group as close together as the airport allows, every one with
    room for the largest aircraft that uses it beside its neighbours. When the
    gates run out the rest go to stands away from them, and an airport with no room
-   left leaves some without. Returns label -> {i, name}. */
+   left leaves some without. Returns label -> {i, name}.
+
+   Gates with a name go first wherever most have one. Until 31 Dec 2026 the list
+   began with the unnamed, so an airline with one gate at PHL stood at E1 under the
+   engine's own label for it, A1, and PHL has a real A1 at its other end. The label
+   shows only where nothing is named. Elsewhere a stand nobody numbered says Stand 1. */
 function gatesAt(ap){
   const Y = layoutOf(ap); if(!Y || !M) return null;
   const C = M.__gates || (M.__gates = {}); if(C[ap] && C[ap].Y === Y) return C[ap].map;
   const big = new Map(), size = (g, t) => { if(!g) return; const d = dimsOf(t), b = big.get(g); big.set(g, b ? {L: Math.max(d.L, b.L), S: Math.max(d.S, b.S), min: Math.min(d.L, b.min)} : {L: d.L, S: d.S, min: d.L}); };
   for(const f of M.flights){ if(f.o === ap) size(f.gDep, f.t); if(f.d === ap) size(f.gArr, f.t); }
   const order = [...big.keys()].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : +a.slice(1) - +b.slice(1));
-  const good = Y.st.filter(s => s.kind === 3 || s.kind === 1), rest = Y.st.filter(s => s.kind === 2), any = Y.st.filter(s => s.kind === 0);
+  const good = Y.st.filter(isGate), named = good.filter(s => s.name).concat(good.filter(s => s.same)), rest = Y.st.filter(s => s.kind === 2), any = Y.st.filter(s => s.kind === 0);
   const fill = (pool, from, start, tight) => { const got = start.slice(), used = got.map(g => [Y.st[g.i], g.d, parked(Y.st[g.i], g.d)]);
     const near = pool.map(s => [Math.hypot(s.x - from.x, s.y - from.y), s]).sort((a, b) => a[0] - b[0] || a[1].i - b[1].i);
     const free = new Set(near.map(x => x[1].i)); for(const g of got) free.delete(g.i);
@@ -119,22 +129,23 @@ function gatesAt(ap){
       if(!hit) continue; free.delete(hit[1].i); used.push([hit[1], d, parked(hit[1], d)]); got.push({label, i: hit[1].i, d}); sum += hit[0]; }
     return {got, sum}; };
   let best = {got: [], sum: 0};
-  const pool = good.length ? good : any.length ? any : rest, step = Math.max(1, Math.floor(pool.length/24));
+  const pool = named.length && named.length*2 >= good.length ? named : good.length ? good : any.length ? any : rest, step = Math.max(1, Math.floor(pool.length/24));
   for(let k = 0; k < pool.length; k += step){ const r = fill(pool, pool[k], []);
     if(r.got.length > best.got.length || (r.got.length === best.got.length && r.sum < best.sum)) best = r; }
-  // Short of gates: first the ones only reached past a neighbour, then stands away from them.
-  for(const [more, tight] of [[pool, true], [rest, false], [rest, true], [any, true]]) if(best.got.length && best.got.length < order.length && (more !== pool || tight)){
+  // Short of gates: first the unnamed, then the ones only reached past a neighbour, then stands away from them.
+  for(const [more, tight] of [[good, false], [pool, true], [good, true], [rest, false], [rest, true], [any, true]]) if(best.got.length && best.got.length < order.length && (more !== pool || tight)){
     const c = best.got.reduce((a, g) => ({x: a.x + Y.st[g.i].x/best.got.length, y: a.y + Y.st[g.i].y/best.got.length}), {x: 0, y: 0});
     best = fill(more, c, best.got, tight); }
   // A name used twice, as two terminals' gate 1 can be, gets a letter after it.
-  const map = new Map(), taken = new Set();
-  for(const g of best.got){ const n = Y.st[g.i].name || g.label; let name = n; for(let k = 1; taken.has(name); k++) name = n + ("abcdefghjk"[k] || "-" + k);
+  const map = new Map(), taken = new Set(), real = new Set(Y.st.map(s => s.name)), own = !named.length && !order.some(l => real.has(l)); let bare = 0;
+  for(const g of best.got){ const n = Y.st[g.i].name || Y.st[g.i].same || (own ? g.label : "Stand " + ++bare); let name = n; for(let k = 1; taken.has(name); k++) name = n + ("abcdefghjk"[k] || "-" + k);
     taken.add(name); map.set(g.label, {i: g.i, name, away: Y.st[g.i].kind === 2 || (good.length > 0 && Y.st[g.i].kind === 0)}); }
   C[ap] = {Y, map};
   return map;
 }
 /* What to call a gate: the real name once the airport's layout is here. */
 const gateName = (ap, label) => { const m = label && gatesAt(ap), g = m && m.get(label); return g ? g.name : label || ""; };
+const gateSaid = (name, gate = "Gate") => /^Stand \d+$/.test(name) ? name : gate + " " + name;
 
 /* ----- the way there ----- */
 function shortest(G, from, dear){
@@ -241,7 +252,7 @@ function standWays(Y, R, s, d){
   const o = plan(trace(R.dep)), i = plan(trace(R.arr)); let ways = null;
   if(o && i){
     const J = along(o.Q, o.j), N = along(o.Q, o.j + 26), n = Math.hypot(N[0]-J[0], N[1]-J[1]) || 1, t = [(N[0]-J[0])/n, (N[1]-J[1])/n], B = [J[0] - t[0]*20, J[1] - t[1]*20];
-    ways = {home, push: {J, B, h: Math.atan2(t[1], t[0])}, out: measure(roundLine([B, ...cutLine(o.Q, o.j, o.Q.len)], 16)), in: measure(roundLine(i.Q.p.slice().reverse(), 16))};
+    ways = {home, push: {J, B, h: Math.atan2(t[1], t[0])}, lead: cutLine(o.Q, 4, o.j).reverse(), out: measure(roundLine([B, ...cutLine(o.Q, o.j, o.Q.len)], 16)), in: measure(roundLine(i.Q.p.slice().reverse(), 16))};
   }
   C.set(key, ways); return ways;
 }
@@ -256,7 +267,7 @@ function stopsAt(ap, D){
     for(const {at, n: k} of run.lines) for(let s = -1; s + 1 < k*STORM_DAYS; s++){
       const q = j => Math.floor(j/k)*D.n + at + j % k, a = run.F[at + (s + k) % k], b = run.F[at + (s + 1) % k]; if(a.d !== ap) continue;
       const S = s < 0 ? -1e5 : D.arr[q(s)], E = D.dep[q(s + 1)]; if(E < t0 - 40 || S > t1 + 40) continue;
-      out.push({a, b, s: S, e: Math.max(E, S + 5), late: Math.round(D.late[q(s + 1)]), lateIn: s < 0 ? 0 : Math.round(D.late[q(s)])}); }
+      out.push({a, b, s: S, e: Math.max(E, S + 5), q: q(s + 1), late: Math.round(D.late[q(s + 1)]), lateIn: s < 0 ? 0 : Math.round(D.late[q(s)])}); }
     return out;
   }
   const by = new Map(); for(const f of M.flights){ if(!by.has(f.line)) by.set(f.line, []); by.get(f.line).push(f); }

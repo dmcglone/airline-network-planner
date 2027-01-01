@@ -690,6 +690,14 @@ def check_start(b, page_url):
         sp.evaluate("()=>{ goTab('settings'); dismissHint(true); }"); sp.click("#btnStartOver"); home(sp, "BOS"); sp.click("[data-welclose]"); k = sp.evaluate(look)
         sp.click("#btnStartOver"); home(sp, "BOS"); sp.click("#stGo"); settle(sp); n = sp.evaluate(look); sp.click("#btnUndo"); settle(sp); u = sp.evaluate(look); same = lambda x: all(x[i] == a[i] for i in ("brand", "routes", "sta", "color", "air"))
         say("coming back", same(k) and not k["open"] and n["sta"] == "BOS" and n["brand"] == "My Airline" and same(u), "Keep what I have changes nothing, and Undo brings the old airline back", [k, n, u])
+        # The form's styles once shared a class name with the Board's Status cells, and
+        # each flight took a third of the screen. Every table on every tab stays a table.
+        sp.evaluate("()=>{ startAirline('__example'); dismissHint(true); }"); settle(sp)
+        bent = sp.evaluate("""async ()=>{ const out = []; let cells = 0, tall = 0; $('#bWhen').value = 'all';
+            for(const t of ALL_PANES){ goTab(t); await new Promise(r => setTimeout(r, 120)); for(const x of document.querySelectorAll(`#pane-${t} td, #pane-${t} th`)){ cells++; if(!/^(table-cell|none)$/.test(getComputedStyle(x).display)) out.push(`${t} ${x.className} ${getComputedStyle(x).display}`); }
+              if(t === 'board') for(const r of document.querySelectorAll('.fids tbody tr')) tall = Math.max(tall, r.getBoundingClientRect().height); }
+            return {bent: [...new Set(out)].slice(0, 6), cells, tall}; }""")
+        say("tables stay tables", not bent["bent"] and bent["cells"] > 500 and 30 < bent["tall"] < 80, f"{bent['cells']:,} cells on every tab, and no flight on the Board taller than {bent['tall']:.0f} pixels", bent)
         # homes of every size: what the form offers is a sound airline
         m = sp.evaluate("""()=>{ welcomeOpen = true; drawWelcome(); const lit = cityLights().map(x => x[0]), homes = lit.filter((c, i) => i % 24 === 5).concat('DEN', 'SJC', 'ITH', 'LHR', 'GRU', 'HNL'), bad = [], types = new Set(); let n = 0;
             for(const h of homes){ startHome(h); if(!ST.offer.length) continue; n++; types.add(ST.t); const st = ownAirline(startChoice()), x = withAirline(st, () => { for(const f of build().fleet) state.roster[f.t] = f.total; const m = build(); return [failsOf(m), m.fleet.reduce((a, f) => a + f.short, 0), m.totals.totalFleet - ST.sum.air]; }); if(x.some(v => v) || ST.picks.size > START_MOST) bad.push([h, ...x]); }
@@ -988,6 +996,118 @@ AIRPORT_DAY = """async codes => { const out = [];
     out.push({c, n: used.length, bad}); }
   return out; }"""
 
+# Every vehicle of a turn, a quick turn and a long stay at each stand of the
+# airports given: it has to drive the way it points, start and end out of sight,
+# and keep off its aircraft, the other vehicles and everybody next door.
+RAMP_TURNS = r"""(codes) => { const bad = {}, say = (k, m) => (bad[k] = bad[k] || []).push(m); let turns = 0, served = 0, seen = 0;
+  const box = v => { const c = Math.cos(v.h), e = Math.sin(v.h), a = v.l/2, b = v.w/2; return [[a, b], [a, -b], [0, -b], [-a, -b], [-a, b], [0, b]].map(([x, y]) => [v.x + c*x - e*y, v.y + e*x + c*y]); };
+  const hits = (d, q, v, m) => { const c = Math.cos(q.h), e = Math.sin(q.h), T = topParts(d); return Math.hypot(q.x - v.x, q.y - v.y) < 45 && box(v).some(p => outlineGap(T, (p[0] - q.x)*c + (p[1] - q.y)*e, -(p[0] - q.x)*e + (p[1] - q.y)*c) < m); };
+  const touch = (v, w) => { if(Math.hypot(v.x - w.x, v.y - w.y) > 12) return false; const A = box(v), B = box(w); return A.some((p, i) => B.some((q, j) => segGap(p, A[(i + 1) % 6], q, B[(j + 1) % 6]) < 0.3)); };
+  for(const c of codes){ const X = airportDay(c, null); if(!X){ say('no day', c); continue; } const Y = X.Y, roof = v => Y.tm.some(t => insideRing([v.x, v.y], t.r[0]));
+    const by = new Map(); for(const p of X.stops) if(p.w && p.e - p.dock > 25){ const k = p.st.i + (p.e - p.dock > 90 ? ' long' : ''); if(!by.has(k)) by.set(k, []); by.get(k).push(p); }
+    for(const L of by.values()){ const p = L[L[0].st.i % L.length]; turns++;
+      const home = {x: p.w.home[0], y: p.w.home[1], h: p.st.h}, at = `${c} ${p.gate} ${p.a.t}`, kinds = new Set(); let was = new Map();
+      for(let t = p.dock - 0.5; t < p.gone + 4; t += 0.012){ if(t > p.dock + 17 && t < p.e - 43){ t = p.e - 43; was = null; }
+        const V = crewAt(X, p, t), now = new Map(V.map(v => [v.k + v.i + '/' + v.n, v])), old = was, still = v => { const w = old && old.get(v.k + v.i + '/' + v.n); return !!w && w.x === v.x && w.y === v.y && w.h === v.h; }, parked = V.map(still); /* measured once, when it stops */ for(const v of V) if(v.a > 0.3) kinds.add(v.k); seen += V.length;
+        if(was) for(const [k, v] of now){ const w = was.get(k); if(!w){ if(v.a > 0.65 && !roof(v)) say('out of nowhere', `${at} ${k}`); continue; }
+          const x = v.x - w.x, y = v.y - w.y, m = Math.hypot(x, y), h = (v.h + turnTo(v.h, w.h, 1))/2, side = Math.abs(y*Math.cos(h) - x*Math.sin(h)); if(m > 4.5) say('a jump', `${at} ${k} ${m.toFixed(1)} m`); if(m > 0.12 && side > m*0.3) say('sideways', `${at} ${k}`); }
+        if(was) for(const [k, w] of was) if(!now.has(k) && w.a > 0.65 && !roof(w)) say('into thin air', `${at} ${k}`);
+        if(t < p.gone) for(const [i, v] of V.entries()){ if(v.k !== 'push' && t > p.e - 2.7) say('late to leave', `${at} ${v.k}`); if(!parked[i] && hits(p.d, home, v, 0.12)) say('on its aircraft', `${at} ${v.k}`); }
+        for(let i = 0; i < V.length; i++) for(let j = 0; j < i; j++) if(!(parked[i] && parked[j]) && !(V[i].k === 'cart' && V[i].n === V[j].n) && touch(V[i], V[j])) say('on each other', `${at} ${V[i].k} ${V[j].k}`);
+        was = now; }
+      if(kinds.has('cart') || kinds.has('food') || kinds.has('fuel')) served++; if(!kinds.has('push')) say('no pushback', at); if(kinds.has('steps') && hasBridge(Y, p.st)) say('stairs at a jet bridge', at); }
+    for(let t = 0; t < 1440; t += 4){ const all = onField(X, t); for(const o of all) for(const v of crewAt(X, o.p, o.t)) for(const q of all) if(q.p !== o.p && !q.q.z && hits(q.p.d, q.q, v, 0.01)) say('on a neighbour', `${c} ${o.p.gate} ${v.k} ${q.p.gate}`); } }
+  if(served < turns*0.95) say('left waiting', `${turns - served} of ${turns}`);
+  return {turns, served, seen, bad: Object.fromEntries(Object.entries(bad).map(([k, L]) => [k, [L.length, ...new Set(L)].slice(0, 4)]))}; }"""
+
+GATE_DAY = """()=>{
+  // Every departure at every base, on the timetable and on the day with delays:
+  // nobody may board an aircraft that has not come in, and the words on the Board
+  // must follow the same minutes.
+  const out = {n: 0, late: 0, waits: 0, bad: [], lists: 0, cleared: 0, wrong: []}, E = econReady(), W0 = dayOf(M, null);
+  for(const W of [null, W0]) for(const ap of STA) for(const p of leavingFrom(ap, W).values()){
+    const f = p.b, at = boardsAt(f.t, p.s, p.e), lead = p.e - at, say = d => statusDep(p.e, p.e - d, 0, lead)[1]; out.n++;
+    if(W && W.left(p.q) >= 5) out.late++; if(lead < boardLead(SPEC[f.t].seats) - 5.01) out.waits++;
+    if(p.a.line !== f.line || p.a.d !== ap) out.bad.push(`${f.fn} comes in on ${p.a.fn}`);
+    if(at < p.s + 8 && lead > 10.01) out.bad.push(`${f.fn} at ${ap} boards ${Math.round(at - p.s)} min after it came in`);
+    if(lead < 9.9 || lead > 50) out.bad.push(`${f.fn} at ${ap} boards ${Math.round(lead)} min before`);
+    if(say(lead + 1) === "Boarding" || say(lead - 0.5) !== "Boarding" || say(1) !== "Final call") out.bad.push(`${f.fn}: the Board says ${say(lead + 1)}, ${say(lead - 0.5)}, ${say(1)}`);
+  }
+  // The lists: only seats that exist, each to one person, and no more than are left.
+  for(const f of M.flights){
+    const type = state.fleet.find(x => x.t === f.t), pax = E.rev.boarded.get(f.id) || 0, L = gateLists(f, pax), again = gateLists(f, pax); out.lists++;
+    const rows = new Map(seatmapLayout(type).rows.flatMap(x => Array.from({length: x.seats}, (_, i) => [x.num + smLetter(x.abreast, i), x.c])));
+    for(const [x, cabins] of [[L.first, "F"], [L.standby, "PE Y"]]){ const on = x.list.filter(n => n.seat); out.cleared += on.length;
+      if(on.length > x.left || x.taken > x.of || x.list.length > 7 || new Set(on.map(n => n.seat)).size !== on.length || on.some(n => !cabins.split(" ").includes(rows.get(n.seat)) || n.at <= 0 || n.at > GATE.lists)) out.wrong.push(f.fn); }
+    if(JSON.stringify(L) !== JSON.stringify(again) || (!type.F && L.first.list.length)) out.wrong.push(f.fn);
+  }
+  return out;
+}"""
+
+GATE_LOOK = """async ()=>{
+  // Every city the airline flies to and the forty longest names there are, in both
+  // shapes of the screen: nothing may run out of it or under the aircraft. Then the letters in every livery colour.
+  const ap = STA[0], X = airportDay(ap, null), i = X.stops.find(p => p.st).st.i, seen = new Set(), bad = []; let n = 0; LIVE.speed = 0; openGate({ap, i}); GS.auto = false; const p0 = GS.leave[0], own = GS.leave;
+  const long = Object.keys(AP).sort((a, b) => cityName(b).length - cityName(a).length).slice(0, 40).map(d => ({d, t: p0.b.t}));
+  for(const f of M.flights.concat(long)){ const k = f.d; if(seen.has(k)) continue; seen.add(k); n++; GS.leave = [Object.assign({}, p0, {b: Object.assign({}, p0.b, {d: f.d, t: f.t})})];
+    for(const page of ["flight", "weather"]){ GS.page = page; gsDraw(); const box = $(".gs-mid").getBoundingClientRect(), air = $(".gs-plane svg"), up = air && air.getBoundingClientRect(), win = $(".gs-win") && $(".gs-win").getBoundingClientRect();
+      for(const e of document.querySelectorAll(".gs-city,.gs-cells,.gs-line,.gs-st,.gs-temp,.gs-sky")){ const range = document.createRange(); range.selectNodeContents(e); for(const r of range.getClientRects()) if(r.right > box.right - 2 || r.bottom > box.bottom + 1 || (win && r.right > win.left && r.bottom > win.top) || (up && page === "flight" && r.right > up.left + 4 && r.bottom > up.top + up.height*0.55)) bad.push(`${cityName(f.d)}, ${page}`); } } }
+  GS.leave = own; $("#gateScreen").close(); const dull = [];
+  for(const hex of LIVERY_PALETTE.map(p => p[1]).concat("#F5C400", "#FFFFFF", "#000000", "#FF5A00", "#7ED957", "#5BB8F0", "#808080", "#E6007E")){ const v = Object.fromEntries(gsPaint(Object.assign({}, liveryOf(state), {color: hex})).split(";").map(x => x.split(":"))), c = (a, b) => lvContrast(lvRgb(v["--gs-" + a]), lvRgb(v["--gs-" + b]));
+    if(c("ink", "g") < 4.5 || c("ink", "lift") < 4.5 || c("soft", "g") < 3.5 || c("foot-ink", "foot") < 4.5 || c("head", "top") < 3.5 || c("call-ink", "call") < 4.5) dull.push(hex); }
+  return {n, bad: [...new Set(bad)], dull};
+}"""
+
+
+def check_gate_screen(b, page_url):
+    """The monitor at one gate. Its weather and names are made up, so what is tested is
+    the rest: the schedule's times, seats that exist, boarding that waits for the
+    aircraft, and that looking at it changes nothing."""
+    out = []; sp = b.new_page(viewport={"width":1280,"height":900}); sp.set_default_timeout(15000)
+    errs = []; sp.on("pageerror", lambda e: errs.append(str(e)))
+    ready = lambda: (sp.wait_for_function("()=>typeof demandSettled !== 'undefined' && demandSettled && econReady()"), sp.wait_for_timeout(300))
+    seen = "()=>[M.flights.map(f => [f.id, f.depX, f.blkMin, f.gDep, f.gArr].join()).join('|'), JSON.stringify(headline()), JSON.stringify(state)]"
+    now = "()=>GS && {fn: $('.gs-fn').textContent, mid: $('.gs-mid').innerText.replace(/\\s+/g, ' '), clk: $('.gs-clk').textContent, open: $('#gateScreen').open}"
+    try:
+        sp.goto(page_url); ready(); sp.evaluate("()=>{ startAirline('__example'); dismissHint(true); }"); ready(); was = sp.evaluate(seen)
+        r = sp.evaluate(GATE_DAY); good = not r["bad"] and r["n"] > 1500 and r["late"] > 100 and r["waits"] > 50
+        out.append(("boarding waits", good, f"{r['n']:,} departures, {r['late']} of them late: none boards before its aircraft is in and empty, and {r['waits']} wait for it" if good else json.dumps([r["n"], r["late"], r["waits"], r["bad"][:4]])))
+        good = not r["wrong"] and r["cleared"] > 500
+        out.append(("upgrades and standby", good, f"{r['lists']:,} flights, {r['cleared']:,} people cleared, each into a seat that is there and free" if good else json.dumps([r["cleared"], r["wrong"][:6]])))
+        # By hand from the Board: a departure's gate, the same times as its row, and back to where you were.
+        sp.click("#tab-board"); sp.select_option("#bWhen", "all"); sp.wait_for_timeout(300); cell = sp.locator("#fidsDep [data-gatefn]").nth(5); row = cell.evaluate("e => e.closest('tr').textContent"); fn, name = cell.get_attribute("data-gatefn"), cell.text_content()
+        f = sp.evaluate("fn => { const f = M.flights.find(f => f.fn === fn); return {fn: flightNo(f.fn), dep: hhmm(f.dep), arr: hhmm(f.arr), to: cityName(f.d)}; }", int(fn)); cell.click(); sp.wait_for_timeout(300); a = sp.evaluate(now); held = [sp.evaluate("()=>getComputedStyle(document.documentElement).overflowY")]
+        pages = [(sp.click(f"[data-gspage='{k}']"), sp.wait_for_timeout(60), sp.evaluate(now)["mid"])[2] for k in ("weather", "lists", "flight")]; sp.keyboard.press("Escape"); sp.wait_for_timeout(150)
+        held.append(sp.evaluate("()=>getComputedStyle(document.documentElement).overflowY")); back = sp.evaluate("()=>[!GS, !$('#gateScreen').open, document.activeElement.dataset.gatefn]")
+        good = a and a["fn"] == f["fn"] and f["fn"] in row and all(x in a["mid"] for x in (f["to"], f["dep"], f["arr"], "On time")) and "When you land, " + f["arr"] in pages[0] and "°F" in pages[0] and ("Standby" in pages[1] or "The lists open at" in pages[1]) and back == [True, True, fn] and held == ["hidden", "visible"]
+        out.append(("from the Board", bool(good), f"gate {name}, {f['fn']}: flight, weather and lists, then back to the same row" if good else json.dumps([a, f, pages, back])))
+        # With a day's delays and a storm on, each row and its gate screen still agree.
+        r = sp.evaluate("""async ()=>{ STORM = {at: STA[4], from: 13, hrs: 4}; $('#bIrr').checked = true; const bad = []; let n = 0, late = 0;
+          for(const ap of [STA[0], STA[4]]){ boardAp = ap; await wantLayout(ap); drawBoard(); for(const c of [...document.querySelectorAll('#fidsDep [data-gatefn]')]){ const fn = +c.dataset.gatefn, f = M.flights.find(f => f.fn === fn), d = dayDelay(f, true).late, home = dayDelay(f, false).late, cells = c.closest('tr').cells[0].textContent;
+            openGate({ap, label: c.dataset.gate}, fn); GS.auto = false; const at = [...document.querySelectorAll('.gs-v')].map(v => v.textContent), say = $('.gs-st').textContent; n++; if(d) late++;
+            if($('.gs-fn').textContent !== flightNo(fn) || !at[1].endsWith(hhmm(f.dep + d)) || !cells.includes(hhmm(f.dep + d)) || !at[2].endsWith(hhmm(f.arr + home)) || at[1].includes(' ') !== d > 0 || (d ? say === 'On time' : say.startsWith('Delayed'))) bad.push([ap, f.fn, cells, ...at, say].join(' ')); $('#gateScreen').close(); } }
+          STORM = null; $('#bIrr').checked = false; return {n, late, bad}; }"""); good = r["n"] > 150 and r["late"] > 50 and not r["bad"]
+        out.append(("a late, stormy day", good, f"{r['n']} rows of the Board, {r['late']} of them late, each the same on its gate screen" if good else json.dumps([r["n"], r["late"], r["bad"][:4]])))
+        # From the map: its clock, and a flight picked below the screen moves it.
+        sp.evaluate("()=>openAirport(STA[0])"); sp.wait_for_function("()=>APV && APV.Y && APV.cam"); pick = sp.evaluate("""()=>{ const X = airportDay(APV.ap, null), L = [...X.turn].sort((a, b) => b[1].length - a[1].length)[0][1].slice().sort((a, b) => mod(loc(APV.ap, a.e), 1440) - mod(loc(APV.ap, b.e), 1440)), k = L[2], p = L[1];
+          LIVE.speed = 0; LIVE.clock = mod(p.e - 3, 1440); APV.gate = p.st.i; drawMapSide(); return [flightNo(p.b.fn), k.b.fn, flightNo(k.b.fn), hhmm(loc(APV.ap, p.e - 3))]; }"""); sp.click("#goGate"); sp.wait_for_timeout(300); a = sp.evaluate(now)
+        sp.click(f"[data-gsfn='{pick[1]}']"); sp.wait_for_timeout(300); c = sp.evaluate(now); moved = sp.evaluate("fn => { const f = M.flights.find(f => f.fn === fn), w = mod(f.depU - LIVE.clock, 1440); return Math.round(w); }", pick[1]); sp.click("#gsClose"); sp.wait_for_timeout(200); alive = sp.evaluate("()=>!GS && !!APV.raf")
+        good = a["fn"] == pick[0] and "Final call" in a["mid"] and a["clk"] == pick[3] and c["fn"] == pick[2] and 0 < moved <= 56 and alive
+        out.append(("from the airport map", good, f"{pick[0]} on final call, then {pick[2]} with the map's clock {moved} minutes before it" if good else json.dumps([pick, a, c, moved, alive])))
+        big = sp.evaluate(GATE_LOOK); sp.set_viewport_size({"width":390,"height":844}); small = sp.evaluate(GATE_LOOK); sp.set_viewport_size({"width":1280,"height":900}); bad = big["bad"] + [x + " (phone)" for x in small["bad"]] + big["dull"]
+        out.append(("it all fits and reads", not bad, f"{big['n']} cities on a large screen and a phone, in 16 livery colours" if not bad else "; ".join(bad[:6])))
+        w = sp.evaluate("""()=>{ const bad = []; let n = 0; for(const ap of Object.keys(AP)) for(const t of [0, 400, 800, 1200]){ const x = weatherAt(ap, t, null); n++; if(![x.f, x.c, x.hi, x.lo].every(Number.isFinite) || x.f < x.lo || x.f > x.hi || x.lo >= x.hi || x.hi > 118 || x.lo < 10 || !x.say || Math.abs((x.f - 32)/1.8 - x.c) > 0.51) bad.push(ap); }
+          const at = STA[1], D = dayOf(M, {at, from: 15, hrs: 3}), mid = (D.shut + D.open)/2; return {n, bad, storm: [weatherAt(at, mid, D).sky, weatherAt(at, D.open + 60, D).sky, weatherAt(at, mid, null).sky, weatherAt(STA[0], mid, D).sky, weatherAt(at, D.open + 600, D).sky]}; }""")
+        good = not w["bad"] and w["storm"][:2] == ["storm", "rain"] and "storm" not in w["storm"][2:]
+        out.append(("made-up weather", good, f"{w['n']:,} looked up, all plausible; a storm shows where and when it is" if good else json.dumps([w["bad"][:5], w["storm"]])))
+        sp.evaluate("()=>{ drawMapSide(); $('#goGate').click(); }"); sp.click("#gateScreen [data-explain]"); sp.wait_for_timeout(200); told = sp.evaluate("()=>{ const e = $('#explain-gate'), r = e && e.getBoundingClientRect(); return !GS && !!r && r.height > 60 && r.top >= 0 && r.top < innerHeight; }")
+        out.append(("its Help", told, "the link closes the screen and opens its section" if told else "the link does not open its section"))
+        same = sp.evaluate(seen) == was; sp.reload(); ready(); shut = sp.evaluate("()=>!GS && !$('#gateScreen')")
+        out.append(("only looks", same and shut and not errs, "the schedule, the money and the airline are as they were, also after a reload" if same and shut and not errs else json.dumps([same, shut, errs[:2]])))
+    except Exception as e: out.append(("gate screen", False, f"{type(e).__name__}: {str(e)[:400]} {errs[:2]}"))
+    sp.close(); return out
+
+
 def check_airport(b, page_url):
     """An airport up close. The layout is OpenStreetMap's, so what is tested is what
     the planner does with it: a real gate for every gate the engine counted, no two
@@ -1030,6 +1150,21 @@ def check_airport(b, page_url):
         sp.unroute("**/ap.*/**"); sp.evaluate("()=>closeAirport()"); sp.evaluate("c=>openAirport(c)", lone); sp.wait_for_function("()=>APV.Y && !APV.Y.drawn"); again = sp.evaluate("()=>$('#mapside').textContent")
         good = not r and "did not load" in said and "did not load" not in again
         out.append(("a plain layout", good, f"up to 75 gates with room between; {lone} got one offline, and the real one on the next look" if good else json.dumps([r, said[:120], again[:120]])))
+        # The engine's own labels are A1, A2 and so on, and airports have real gates called that.
+        # Last, because it loads every layout and the check above wants one still to load.
+        r = sp.evaluate("""async ()=>{ const bad = []; let n = 0, aps = 0; const phl = {};
+          for(const id of ['hub', 'ptp', '__example']){ startAirline(id); const L = Object.keys(M.gateCount); await Promise.all(L.map(wantLayout));
+            for(const c of L){ const Y = layoutOf(c), G = gatesAt(c), here = Y.st.filter(s => s.name && (s.kind === 1 || s.kind === 3)); if(!here.length) continue; aps++;
+              for(const q of G.values()){ const s = Y.st[q.i], near = s.name || (here.map(t => [Math.hypot(t.x - s.x, t.y - s.y), t.name]).filter(t => t[0] < 15).sort((a, b) => a[0] - b[0])[0] || [])[1]; n++;
+                if(near ? q.name !== near && q.name.slice(0, -1) !== near : !/^Stand \\d+$/.test(q.name)) bad.push(`${id} ${c}: ${q.name} is ${near || 'not numbered'}`); }
+              if(here.length*2 > Y.st.filter(s => s.kind === 1 || s.kind === 3).length && G.size === 1 && !Y.st[[...G.values()][0].i].name) bad.push(`${id} ${c}: its one gate has no number, and others do`); }
+            if(id === 'hub'){ const s = [...gatesAt('PHL').values()][0]; phl.name = s.name; phl.sign = layoutOf('PHL').st[s.i].name; phl.twins = layoutOf('PHL').st.filter(s => !s.name && s.kind === 3).map(s => s.same).join(); } }
+          return {bad: bad.slice(0, 6), n, aps, phl}; }""")
+        good = not r["bad"] and r["aps"] > 120 and r["phl"]["name"] == r["phl"]["sign"] != "" and r["phl"]["twins"] == "E1,E1"
+        out.append(("the airport's own names", good, f"{r['n']} gates at {r['aps']} airports under the number painted there, or as a stand without one" if good else json.dumps(r)))
+        # The vehicles, at every base and at the small fields that need stairs.
+        r = sp.evaluate(RAMP_TURNS, sp.evaluate("()=>STA.concat(['AVP', 'PNS', 'MCI'])"))
+        out.append(("vehicles on the ramp", not r["bad"] and r["turns"] > 300, f"{r['turns']} turns, {r['served']} of them served: nose first, out from under the terminal and back, and clear of every aircraft" if not r["bad"] else json.dumps(r["bad"])[:900]))
         sp.evaluate("()=>{ startAirline('hub'); }"); ready(); sp.wait_for_timeout(300); kept = sp.evaluate("()=>[APV.ap, $('#mapside').textContent.length > 20]"); sp.reload(); ready(); sp.click("#tab-map"); sp.wait_for_timeout(300); after = sp.evaluate("()=>[APV, document.querySelectorAll('#dots circle').length > 20]")
         good = kept[1] and after == [None, True]
         out.append(("airport, then reload", good, "changing airline keeps the view, and a reload opens on the network" if good else json.dumps([kept, after])))
@@ -1383,6 +1518,7 @@ def main():
         delays_report = check_delays(b, page_url)
         storm_report = check_storm(b, page_url)
         airport_report = check_airport(b, page_url) + check_layout_file()
+        gate_report = check_gate_screen(b, page_url)
         network_report = check_network_map(b, page_url)
         drawings_report = check_drawings(b, page_url) + check_flight(b, page_url) + check_cabin(p, page_url)
         route_report = check_route_card(b, page_url)
@@ -1451,6 +1587,10 @@ def main():
 
     print("\nan airport up close (OpenStreetMap's layout, the planner's day):")
     for name, good, note in airport_report:
+        ok &= good
+        print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
+    print("\nthe screen at one gate (the schedule's times, made-up weather and names):")
+    for name, good, note in gate_report:
         ok &= good
         print(f"  {name:<24}{'ok  ' if good else 'FAIL'}  {note}")
 

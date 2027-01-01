@@ -54,11 +54,14 @@ src/
   validate.js       the ten checks, re-derived independently of the engine
   reliability.js    delays: 200 simulated days of the finished schedule, and a storm on one of them
   airport.js        an airport up close: real gates for the schedule, the way to the runway, who is where
+  ramp.js           the vehicles of a turn: where each one drives and parks, and when
+  weather.js        weather at an airport, made up; the one place to put real figures
+  gate.js           one gate's day: when each flight boards, how late it is, who is waiting for a seat
   suggest.js        fix / fill / grow
   seatmap.js        cabin rules: seats, exits, monuments, seat designs
   cabin3d.js        the cabin in 3D (WebGL2, no library): shapes, light, camera
   livery.js         colours, paint layouts, each type's own paint, and the aircraft drawn side on
-  ui/               one file per tab, plus render.js, events.js and what the Map tab draws: netmap.js, airportmap.js; routecard.js is one route's card, opened from any of them; start.js and welcome.js are the opening screen; missions.js and logbook.js are the game around it
+  ui/               one file per tab, plus render.js, events.js and what the Map tab draws: netmap.js, airportmap.js; gatescreen.js is the monitor at one gate, opened from the airport map or the Board; routecard.js is one route's card, opened from any of them; start.js and welcome.js are the opening screen; missions.js and logbook.js are the game around it
   data/
     airports.json   2,715 airports in the Americas and Europe (tools/airports.py): name, city, lat/lon, UTC offset, country
     dot_db1c.json   12,241 US markets from DOT DB1C + gravity-model sizes

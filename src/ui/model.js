@@ -315,8 +315,13 @@ const MODEL_SECTIONS = [
         `Your schedule decides how many gates you need and which aircraft share one.
          The planner then picks real gates for them, close together, each with room
          for the largest aircraft that uses it. When the gates run out, the rest go
-         to stands away from the terminal. Which gates an airline holds is not in
-         the data, so these are a guess.`,
+         to stands away from the terminal. One without a number is called Stand 1,
+         Stand 2 and so on. Which gates an airline holds is not in the data, so
+         these are a guess.`,
+        `The belt loader, baggage carts, catering truck and fuel truck drive out
+         from under the terminal, past the wingtip, and are gone before the
+         aircraft is pushed back. A gate with no jet bridge on the map gets stairs.
+         Where there is no clear way in, some of them stay away.`,
         `Gate times are your schedule's. What happens between the gate and the
          runway is worked out for the picture and changes no figure anywhere else.
          Aircraft use the longest runways, into a westerly wind, or an easterly one
@@ -326,6 +331,25 @@ const MODEL_SECTIONS = [
         `Only your aircraft are shown. Other airlines, roads and car parks are left
          out. The light follows the sun at that airport on 8 June, the day the
          schedule's clocks are set for.`]
+  },
+  {
+    id: "gate", page: true, h: "How the gate screen works",
+    p: [`Open it from one of your gates on the airport map, or from a gate number on
+         the Board. It shows the next flight to leave, the weather where it lands,
+         and who is waiting for a seat. Pick a flight below the screen and the clock
+         moves to shortly before it goes. Opened from the map it follows the map's
+         clock and delays, and from the Board it follows the Board's.`,
+        `The flight, its aircraft and its times are your schedule's. Boarding starts
+         25 to 45 minutes before departure, earlier for a larger aircraft. On a short
+         turn it waits until the aircraft has come in and emptied. Those minutes are
+         judgement, and the Board uses the same ones.`,
+        `The weather is made up. An airport's temperature comes from how far north it
+         is and how dry the country round it is, for early June, and its sky is the
+         same every day. A storm you have sent does show, at the airport it shut.`,
+        `The names are made up, and so is who is waiting. How many seats are left
+         comes from the passengers your schedule carries, so a full flight clears
+         nobody. The lists open ${GATE.lists} minutes before departure. Upgrades
+         clear in the last hour and standby after that.`]
   },
   {
     id: "delays", page: true, h: "How delays are worked out",

@@ -104,7 +104,7 @@ function startOwn(){
 /* ----- the form ----- */
 function startHTML(){
   const sw = (which, now, list) => list.map(([n, c]) => `<button type="button" class="lv-sw${now === c ? " on" : ""}" data-${which}="${c}" style="background:${c}" title="${n}" aria-label="${n}${which === "stcol2" ? " as the second colour" : ""}" aria-pressed="${now === c}"></button>`).join("");
-  return `<form class="st" id="stForm" autocomplete="off">`
+  return `<form class="st-form" id="stForm" autocomplete="off">`
     + `<div class="st-f st-name"><label for="stName">Airline name</label><input id="stName" maxlength="40" placeholder="My Airline" value="${esc(ST.name)}"></div>`
     + `<div class="st-f st-col"><div role="group" aria-label="Main colour"><span>Colour</span><div>${sw("stcol", ST.color, LIVERY_PALETTE)}<input type="color" id="stAny" value="${ST.color.toLowerCase()}" aria-label="Any other colour" title="Any other colour"></div></div>`
     +   `<div role="group" aria-label="Second colour"><span>Second</span><div>${sw("stcol2", ST.color2, LIVERY_PALETTE)}<button type="button" class="btn sm lv-none${ST.color2 ? "" : " on"}" data-stcol2="" aria-pressed="${!ST.color2}">None</button></div></div></div>`

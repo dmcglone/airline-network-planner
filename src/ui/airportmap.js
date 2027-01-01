@@ -157,13 +157,10 @@ function topPaint(d, t){
 }
 function topShape(d){
   if(d.shape) return d.shape;
-  const n = d.L/2, r = d.D/2, rj = d.rear, half = d.S/2, sw = Math.tan((rj ? 23 : 25)*Math.PI/180), root = n - d.L*(rj ? 0.43 : 0.335), chord = d.L*(rj ? 0.17 : 0.2), tip = root - half*sw;
-  const wing = s => [[root + 1, s*r*0.6], [tip, s*half], [tip - 1.5, s*half], [root - chord - half*sw*0.42 + 1, s*half*0.36], [root - chord - 1, s*r*0.6]];
-  const ts = rj ? d.S*0.19 : d.S*0.175, tr = rj ? -n + 2.5 : -n + 6, tail = s => [[tr, s*(rj ? 0 : 0.6)], [tr - ts*0.62, s*ts], [tr - ts*0.62 - 1.5, s*ts], [tr - (rj ? 3 : 4), s*(rj ? 0 : 0.5)]];
+  const {n, r, rj, half, tip, wing: W, tail: H, ex, ey, el: el0, ew} = topParts(d), flip = s => ([x, y]) => [x, s*y], wing = s => W.map(flip(s)), tail = s => H.map(flip(s));
   const body = new Path2D(); body.moveTo(n, 0); body.bezierCurveTo(n - 0.4, r*0.75, n - 2.4, r, n - 5, r); body.lineTo(-n + d.L*0.27, r); body.bezierCurveTo(-n + d.L*0.13, r*0.95, -n + 2, r*0.4, -n, 0.3);
   body.lineTo(-n, -0.3); body.bezierCurveTo(-n + 2, -r*0.4, -n + d.L*0.13, -r*0.95, -n + d.L*0.27, -r); body.lineTo(n - 5, -r); body.bezierCurveTo(n - 2.4, -r, n - 0.4, -r*0.75, n, 0); body.closePath();
   const wings = apPath([wing(1), wing(-1)], true), tails = apPath([tail(1), tail(-1)], true), eng = new Path2D(), lip = new Path2D(), flap = new Path2D();
-  const ey = rj ? r + 1.25 : d.S*0.163, ex = rj ? -n + 8.4 : root - ey*sw + 2.2, el0 = rj ? 4.4 : 4.6, ew = rj ? 1.5 : d.D > 3.5 ? 2.5 : 2.1;
   for(const s of [1, -1]){ eng.roundRect(ex - el0 + 1.6, s*ey - ew/2, el0, ew, 0.8); lip.rect(ex + 0.8, s*ey - ew/2 + 0.1, 0.8, ew - 0.2); const w = wing(s); flap.moveTo(w[4][0] + 1.7, w[4][1]); flap.lineTo(w[3][0] + 1.4, w[3][1]); flap.lineTo(w[2][0] + 0.7, w[2][1]*0.96); }
   const all = new Path2D(); all.addPath(body); all.addPath(wings); all.addPath(tails); all.addPath(eng);
   const glass = new Path2D("M0 0"); [[-1.5, -0.42], [-2.5, -0.64], [-3, -0.5], [-2.3, 0], [-3, 0.5], [-2.5, 0.64], [-1.5, 0.42], [-1.2, 0]].forEach(([x, y], i) => i ? glass.lineTo(n + x, r*y) : glass.moveTo(n + x, r*y)); glass.closePath();
@@ -188,19 +185,19 @@ function paintPlane(g, d, q, C, z){
   g.fillStyle = C.tail; g.fillRect(-n - 0.3, -0.27, d.L*0.16, 0.54); g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(-n - 0.3, 0.08, d.L*0.16, 0.19);
   g.restore();
 }
-/* The people and vehicles of a turn, in the aircraft's own frame, so they stand
-   where they should whichever way the stand points. */
-function paintCrew(g, p, q, t, sun){
-  const d = p.d, S = topShape(d), n = S.n, r = S.r, box = (x, y, w, h, c) => { const [sx, sy] = sun; g.fillStyle = "rgba(16,22,34,.24)"; g.fillRect(x + (sx*Math.cos(q.h) + sy*Math.sin(q.h))*2.2, y + (-sx*Math.sin(q.h) + sy*Math.cos(q.h))*2.2, w, h); g.fillStyle = c; g.fillRect(x, y, w, h); g.fillStyle = "rgba(255,255,255,.26)"; g.fillRect(x, y, w, 0.4); };
-  g.save(); g.translate(q.x, q.y); g.rotate(q.h);
-  if(q.st === "push"){ box(n - 1.2, -1.3, 4.6, 2.6, "#DDE1E3"); box(n + 2, -1.3, 1.4, 2.6, "#D96B2B"); g.restore(); return; }
-  const came = t - p.dock, left = p.e - t, go = Math.max(0, Math.min(1, (came - 1.5)/2, (left - 3)/2)), away = (1 - go)*15;
-  if(came > 1.5 && left > 3 && (came < 34 || left < 38)){
-    if(!p.st.bridge){ box(n - 6.6, -r - 5.2 - away*0.5, 1.7, 5, "#E4E8EA"); box(n - 6.8, -r - 8.4 - away*0.5, 2.1, 3.2, "#5C7E97"); }
-    box(n - d.L*0.24 - 7.5, r + 1.2 + away, 7.5, 2.4, "#EEF0F0"); box(n - d.L*0.24 + 0.1, r + 1.2 + away, 2.2, 2.4, "#2F6E9E");
-    box(n - d.L*0.7 - 5, r + 1.3 + away, 6.6, 1.7, "#E0B43A"); for(let i = 0; i < 3; i++) box(n - d.L*0.7 - 9.2 - i*3.5, r + 2 + away, 2.9, 1.8, i ? "#8C9AA4" : "#D96B2B");
-    box(n - d.L*0.43 - 5, d.S*0.31 + away, 8.6, 2.5, "#F2F3F1"); box(n - d.L*0.43 + 3.7, d.S*0.31 + away, 2.2, 2.5, "#B23A32");
-  }
+/* One vehicle from above, its front along +x. Where each one is comes from ramp.js. */
+function paintRig(g, v, sun, z){
+  const {k, l, w} = v, a = l/2, b = w/2, c = Math.cos(v.h), e = Math.sin(v.h), fine = z > 2.2, box = (x, y, m, n, f) => { g.fillStyle = f; g.fillRect(x, y, m, n); }, round = (x, y, m, n, q, f) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, m, n, q); g.fill(); };
+  g.save(); g.translate(v.x, v.y); g.rotate(v.h); g.globalAlpha = v.a; const tall = k === "food" || k === "steps" ? 1.9 : k === "tug" || k === "belt" ? 0.8 : 1.3;
+  round(-a + (sun[0]*c + sun[1]*e)*tall, -b + (-sun[0]*e + sun[1]*c)*tall, l, w, 0.3, "rgba(16,22,34,.26)");
+  const cab = (x, m, f) => { round(x, -b, m, w, 0.45, f); box(x + m*0.52, -b + 0.22, m*0.27, w - 0.44, "#1F2B34"); box(x + m*0.1, -b + 0.3, m*0.3, w - 0.6, "rgba(255,255,255,.22)"); };
+  if(k === "food"){ cab(a - 2.1, 2.1, "#2F6E9E"); round(-a, -b, l - 2.3, w, 0.2, "#F1F3F3"); box(-a, -b, l - 2.3, 0.35, "rgba(255,255,255,.7)"); box(-a, b - 0.4, l - 2.3, 0.4, "rgba(40,56,70,.16)"); box(a - 2.6, -b + 0.4, 1.3, w - 0.8, "#C9D0D3"); if(fine) for(let x = -a + 1; x < a - 2.6; x += 1) box(x, -b, 0.1, w, "rgba(60,76,88,.2)"); }
+  else if(k === "fuel"){ box(-a, -b + 0.15, l - 1, w - 0.3, "#59636A"); round(-a, -b, l - 2.5, w, 0.9, "#F2F3F1"); box(-a + 0.5, -0.32, l - 3.5, 0.64, "#C6CDD0"); if(fine) for(const x of [0.25, 0.5, 0.75]) round(-a + (l - 2.5)*x - 0.35, -0.35, 0.7, 0.7, 0.35, "#8E989D"); cab(a - 2.2, 2.2, "#B23A32"); }
+  else if(k === "belt"){ round(-a, -b, l*0.8, w, 0.3, "#E0B43A"); box(-a + l*0.42, -b + 0.12, 1.1, 0.62, "#3A3322"); box(-a, -b + w*0.4, l, w*0.52, "#3B4044"); if(fine) for(let x = -a + 0.4; x < a; x += 0.75) box(x, -b + w*0.4, 0.12, w*0.52, "#6B7277"); }
+  else if(k === "steps"){ cab(a - 4, 1.9, "#5C7E97"); box(-a, -b, l - 1.6, w, "#DCE1E3"); for(let x = -a + 0.3; x < a - 1.8; x += fine ? 0.5 : 1) box(x, -b + 0.25, fine ? 0.16 : 0.4, w - 0.5, "#8D989E"); box(a - 1.7, -b, 1.7, w, "#C3CBCF"); box(-a, -b, l, 0.2, "#5C7E97"); box(-a, b - 0.2, l, 0.2, "#5C7E97"); }
+  else if(k === "cart"){ box(a, -0.09, CART.hitch, 0.18, "#30383D"); round(-a, -b, l, w, 0.15, "#8C9AA4"); box(-a + 0.15, -b + 0.15, l - 0.3, w*0.4, "rgba(255,255,255,.28)"); if(fine) box(-0.05, -b, 0.1, w, "rgba(30,42,52,.4)"); }
+  else if(k === "tug"){ round(-a, -b, l, w, 0.3, "#D96B2B"); round(-a + 0.5, -b + 0.25, l*0.36, w - 0.5, 0.2, "#33291F"); box(a - 0.5, -b + 0.2, 0.3, w - 0.4, "rgba(255,255,255,.4)"); }
+  else { if(v.bar) box(a - 0.2, -0.14, CART.bar + 3.4, 0.28, "#E8C23C"); round(-a, -b, l, w, 0.5, "#E4E8EA"); round(-a + 0.4, -b + 0.3, l*0.34, w - 0.6, 0.25, "#24313A"); box(a - 1.3, -b + 0.3, 1, w - 0.6, "#D96B2B"); }
   g.restore();
 }
 
@@ -211,7 +208,7 @@ const apGlow = () => apTile("glow", 64, 1, g => { const f = g.createRadialGradie
 const smoothClock = () => LIVE.clock === null || !LIVE.speed ? liveClock() : mod(LIVE.clock + Math.min(LIVE.dt*1.5, (performance.now() - (LIVE.at || performance.now()))/1000)*LIVE.speed/60, 1440);
 
 function airportFrame(t){
-  if(!APV || tab !== "map"){ if(APV) APV.raf = 0; return; }
+  if(!APV || tab !== "map" || GS){ if(APV) APV.raf = 0; return; }
   APV.raf = requestAnimationFrame(airportFrame);
   const dt = Math.min(100, t - (APV.last || t)), idle = LIVE.speed <= 1 || AP_CALM.matches;
   if(idle && !APV.goal && !APV.drag && t - APV.last < 240 && !APV.dirty) return;
@@ -241,7 +238,7 @@ function paintAirport(dt){
   if(z > 0.2){ g.save(); g.fillStyle = g.strokeStyle = `rgba(16,22,34,${dark})`; g.translate(sh[0]*10, sh[1]*10); g.fill(P.tm); g.fill(P.hg); g.translate(-sh[0]*5, -sh[1]*5); if(z > 0.5){ g.lineWidth = 3; g.stroke(P.jb); } g.restore(); }
   const vis = all.filter(v => seen(v.q)), C = {}, paint = p => C[p.a.t] || (C[p.a.t] = topPaint(p.d, p.a.t)), shade = v => { const a = 3.4 + v.q.z; g.save(); g.translate(v.q.x + sh[0]*a, v.q.y + sh[1]*a); g.rotate(v.q.h); g.fillStyle = `rgba(16,22,34,${dark*(v.q.z ? 0.6 : 1.1)})`; g.fill(topShape(v.p.d).all); g.restore(); };
   if(z > 0.3) for(const v of vis) if(!v.q.z) shade(v);
-  if(z > 0.8) for(const v of vis) if(v.q.st === "gate" || v.q.st === "push") paintCrew(g, v.p, v.q, v.t, sh);
+  const crew = z > 0.8 ? all.filter(v => Math.abs(v.q.x - cam.x) < vx + 40 && Math.abs(v.q.y - cam.y) < vy + 40).flatMap(v => crewAt(X, v.p, v.t)).filter(seen) : []; for(const v of crew) paintRig(g, v, sh, z);
   for(const v of vis) if(!v.q.z) paintPlane(g, v.p.d, v.q, paint(v.p), z);
   g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(APV.build, 0, 0); view(g);
   for(const v of vis) if(v.q.z){ shade(v); paintPlane(g, v.p.d, v.q, paint(v.p), z); }
@@ -252,12 +249,12 @@ function paintAirport(dt){
     if(night > 0){ m.globalCompositeOperation = "lighter"; const glow = apGlow(), r = Math.max(2, 44*z/3); for(const s of Y.st){ if(s.kind === 2 || !seen(s)) continue; m.globalAlpha = night*(X && X.used.has(s.i) ? 1 : 0.55); m.drawImage(glow, (s.x - s.ux*10 - cam.x)*z/3 + lw/2 - r, (s.y - s.uy*10 - cam.y)*z/3 + lh/2 - r, 2*r, 2*r); } }
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "multiply"; g.imageSmoothingEnabled = true; g.drawImage(L, 0, 0, cw, ch); g.globalCompositeOperation = "source-over"; view(g);
   }
-  if(night > 0.04) paintLights(g, Y, P, vis, night, z);
+  if(night > 0.04) paintLights(g, Y, P, vis, crew, night, z);
   if(storm) paintRain(g, w, h, dpr, view);
   paintLabels(g, Y, X, vis, me, z, dpr, w, h, cam, D);
   if(sel && me && LIVE.sel === sel.a.fn && me.q.st === "gate" && me.t > sel.dock + 0.6 && flightOf(me) === sel.b && sel.a !== sel.b){ LIVE.sel = sel.b.fn; drawMapSide(); }
 }
-function paintLights(g, Y, P, vis, night, z){
+function paintLights(g, Y, P, vis, crew, night, z){
   g.save(); g.globalAlpha = night; g.lineCap = "round";
   const dots = (path, c, w, gap) => { g.strokeStyle = c; g.lineWidth = Math.max(w, 1.3/z); g.setLineDash([0.01, gap]); g.stroke(path); };
   if(z > 0.25) dots(P.tw, "rgba(96,226,150,.85)", 0.8, 18);
@@ -266,6 +263,7 @@ function paintLights(g, Y, P, vis, night, z){
   if(z > 0.35){ g.lineCap = "butt"; g.strokeStyle = "rgba(255,222,150,.9)"; g.lineWidth = Math.max(0.9, 1.1/z); g.setLineDash([3, 2.2]); g.stroke(P.tm); }
   g.setLineDash([]);
   const dot = (x, y, r, c) => { g.fillStyle = c + ",.22)"; g.beginPath(); g.arc(x, y, r*3.2, 0, 7); g.fill(); g.fillStyle = c + ",1)"; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  if(z > 1.6) for(const v of crew) if(v.k !== "cart"){ g.save(); g.translate(v.x, v.y); g.rotate(v.h); g.globalAlpha = night*v.a; for(const y of [1, -1]) dot(v.l/2, y*(v.w/2 - 0.3), 0.16, "rgba(255,240,205"); g.restore(); }
   for(const {p, q, t} of vis){ const S = topShape(p.d), lamp = Math.max(0.42, 0.9/z); g.save(); g.translate(q.x, q.y); g.rotate(q.h);
     if(q.st !== "gate" && q.st !== "push"){ const f = g.createRadialGradient(S.n, 0, 0, S.n + 14, 0, 26); f.addColorStop(0, "rgba(255,248,220,.42)"); f.addColorStop(1, "rgba(255,248,220,0)"); g.fillStyle = f; g.beginPath(); g.moveTo(S.n - 1, 0); g.lineTo(S.n + 38, -11); g.lineTo(S.n + 38, 11); g.fill(); }
     dot(S.tip, S.half, lamp, "rgba(60,230,120"); dot(S.tip, -S.half, lamp, "rgba(255,70,60");
@@ -286,12 +284,12 @@ function paintLabels(g, Y, X, vis, me, z, dpr, w, h, cam, D){
     g.fillStyle = bg; g.beginPath(); g.roundRect(x - a, y - b, 2*a, 2*b, 3); g.fill(); g.fillStyle = ink; g.fillText(t, x, y + 0.5); return true; };
   if(me){ const r = me.p.d.L*0.62*z; g.strokeStyle = "#FFD24A"; g.lineWidth = 2; g.setLineDash([6, 5]); g.beginPath(); g.arc(sx(me.q.x), sy(me.q.y), Math.max(9, r), 0, 7); g.stroke(); g.setLineDash([]); }
   if(D) for(const v of vis){ const late = v.q.st === "final" || v.q.st === "land" || v.q.st === "in" ? v.p.lateIn : v.q.st === "gate" && v.t < v.p.e - 45 ? 0 : v.p.late; if(late >= REL_LATE) pill("+" + durHM(late), sx(v.q.x), sy(v.q.y) - Math.max(11, v.p.d.S*0.34*z), late >= 60 ? "#A3201A" : "#C8452F", "#FFFFFF", 11.5); }
-  const T = liveryTones(liveryOf(state).color), mine = X ? X.used : new Set(), sign = s => [sx(s.x + s.ux*7), sy(s.y + s.uy*7)];
+  const T = liveryTones(liveryOf(state).color), mine = X ? X.used : new Set(), names = new Set(X ? [...X.gates.values()].map(q => q.name) : []), sign = s => [sx(s.x + s.ux*7), sy(s.y + s.uy*7)];
   APV.signs = [];
   if(X && z > 0.42) for(const [label, q] of X.gates){ const s = Y.st[q.i], [x, y] = sign(s); if(pill(q.name, x, y, T.light, T.lightInk, z > 1.4 ? 13 : 11)) APV.signs.push([x, y, s.i]); void label; }
-  if(APV.gate !== null && Y.st[APV.gate]){ const s = Y.st[APV.gate], [x, y] = sign(s); g.strokeStyle = "#FFD24A"; g.lineWidth = 2; g.beginPath(); g.roundRect(x - 16, y - 11, 32, 22, 5); g.stroke(); }
+  if(APV.gate !== null && Y.st[APV.gate]){ const s = Y.st[APV.gate], [x, y] = sign(s), q = put.find(q => q[0] === x && q[1] === y), a = q ? Math.max(16, q[2] + 5) : 16; g.strokeStyle = "#FFD24A"; g.lineWidth = 2; g.beginPath(); g.roundRect(x - a, y - 11, 2*a, 22, 5); g.stroke(); }
   if(z > 0.3){ g.font = `600 ${z > 1 ? 15 : 13}px "Barlow Condensed",sans-serif`; for(const t of nameOnce(Y)){ const c = t.mid || (t.mid = roofMid(t.r[0])), x = sx(c[0]), y = sy(c[1]), a = g.measureText(t.name).width/2 + 3; if(!free(x, y, a, 9)) continue; g.lineWidth = 3.5; g.lineJoin = "round"; g.strokeStyle = "rgba(255,255,255,.85)"; g.strokeText(t.name, x, y); g.fillStyle = "#24333F"; g.fillText(t.name, x, y); } }
-  if(z > 0.95) for(const s of Y.st){ if(mine.has(s.i) || !s.name || s.kind === 0) continue; const [x, y] = sign(s); if(pill(s.name, x, y, "rgba(30,40,50,.6)", "#F2F4F5", 10.5)) APV.signs.push([x, y, s.i]); }
+  if(z > 0.95) for(const s of Y.st){ if(mine.has(s.i) || !s.name || names.has(s.name) || s.kind === 0) continue; const [x, y] = sign(s); if(pill(s.name, x, y, "rgba(30,40,50,.6)", "#F2F4F5", 10.5)) APV.signs.push([x, y, s.i]); }
 }
 /* A terminal mapped in parts carries its name on each: say it once, on the largest. */
 function nameOnce(Y){
@@ -337,10 +335,11 @@ function drawAirportSide(){
 /* One gate's day. */
 function drawGateSide(box, X){
   const s = APV.Y.st[APV.gate], own = X && [...X.gates.values()].find(g => g.i === s.i), L = X ? X.stops.filter(p => p.st && p.st.i === s.i).sort((a, b) => mod(loc(APV.ap, a.s), 1440) - mod(loc(APV.ap, b.s), 1440)) : [], t = apTerm(APV.Y, s), clock = m => hhmm(loc(APV.ap, m));
-  box.innerHTML = `<h3>Gate ${esc(own ? own.name : s.name || "without a number")}</h3><p class="note" style="margin:0 0 8px">${t ? esc(t) + "<br>" : ""}${esc(cityOf(APV.ap))}</p>`
+  box.innerHTML = `<h3>${esc(own ? gateSaid(own.name) : "Gate " + (s.name || s.same || "without a number"))}</h3><p class="note" style="margin:0 0 8px">${t ? esc(t) + "<br>" : ""}${esc(cityOf(APV.ap))}</p>`
     + (L.length ? `<div class="k ap-k">Today, local time</div>` + L.map(p => `<button class="fl-leg" data-apgo="${p.b.fn}"><span class="mono">${p.s < -9e4 ? "" : clock(p.s)}–${clock(p.e)}</span><b>${esc(p.a.o)}, then ${esc(p.b.d)}</b><span class="dim">${esc(p.a.t)}</span></button>`).join("")
       : `<p class="note">${own ? "Nothing uses it today." : "Not one of your gates."}</p>`)
-    + `<button class="btn sm" id="clrSel" style="margin-top:12px">Back to the airport</button>`;
+    + `<div class="fl-go" style="margin-top:12px">${L.length ? `<button class="btn sm primary" id="goGate">See the gate screen</button>` : ""}<button class="btn sm" id="clrSel">Back to the airport</button></div>`;
+  if(L.length) $("#goGate").onclick = () => guard(() => openGate({ap: APV.ap, i: s.i}));
   $("#clrSel").onclick = () => { APV.gate = null; drawAirportSide(); wakeAirport(); };
 }
 function apTerm(Y, s){ let best = "", d = 70; for(const t of Y.tm) if(t.name) for(let i = 0, r = t.r[0]; i + 1 < r.length; i++){ const x = segGap([s.x, s.y], [s.x, s.y], r[i], r[i+1]); if(x < d){ d = x; best = t.name; } } return best; }
@@ -354,7 +353,7 @@ function tickAirport(){
   const box = $("#apNext");
   if(box){ const W = D ? 1e9 : 1440, T = D ? dayClock(D, now) : now, soon = []; for(const p of X.stops){ if(!p.w) continue; if(p.s > -9e4) soon.push([D ? p.s - T : mod(p.s - T, W), p, 1]); soon.push([D ? p.e - T : mod(p.e - T, W), p, 0]); }
     const L = soon.filter(x => x[0] > 0).sort((x, y) => x[0] - y[0] || x[1].b.fn - y[1].b.fn).slice(0, 7), key = L.map(([, p, i]) => (i ? p.a.fn : p.b.fn) + "" + i).join();
-    if(APV.sideAt !== key){ APV.sideAt = key; box.innerHTML = L.map(([, p, i]) => `<button class="fl-leg" data-apgo="${i ? p.a.fn : p.b.fn}"><span class="mono">${hhmm(loc(APV.ap, i ? p.s : p.e))}</span><b>${i ? "from" : "to"} ${esc(i ? p.a.o : p.b.d)}</b><span class="dim">gate ${esc(p.gate)}</span></button>`).join("") || `<p class="note">Nothing more today.</p>`; } }
+    if(APV.sideAt !== key){ APV.sideAt = key; box.innerHTML = L.map(([, p, i]) => `<button class="fl-leg" data-apgo="${i ? p.a.fn : p.b.fn}"><span class="mono">${hhmm(loc(APV.ap, i ? p.s : p.e))}</span><b>${i ? "from" : "to"} ${esc(i ? p.a.o : p.b.d)}</b><span class="dim">${esc(gateSaid(p.gate, "gate"))}</span></button>`).join("") || `<p class="note">Nothing more today.</p>`; } }
   if(LIVE.sel !== null) tickFlightSide(now);
 }
 
@@ -370,7 +369,7 @@ function tickAirport(){
   c.addEventListener("pointermove", e => { if(!APV) return; const p = at(e);
     if(!down.has(e.pointerId)){ if(e.pointerType !== "mouse") return; const hit = pick(p), v = hit.plane; c.style.cursor = v || hit.gate !== undefined ? "pointer" : ""; tip.hidden = !v;
       if(v){ const f = flightOf(v), clock = m => hhmm(loc(APV.ap, m)), gate = v.q.st === "gate"; tip.innerHTML = `<b>${esc(flightNo(f.fn))}</b> · ${esc(f.t)}<br>`
-          + (gate && v.p.s < -9e4 ? "" : gate || f === v.p.a ? `From ${esc(cityName(v.p.a.o))}, ${gate ? "in at" : "due at"} ${clock(v.p.s)}<br>` : "") + (gate || f === v.p.b ? `To ${esc(cityName(v.p.b.d))}, ${gate ? "out at" : "left at"} ${clock(v.p.e)}<br>` : "") + `Gate ${esc(v.p.gate)}${gate ? "" : ", " + apSay[v.q.st]}`; tip.style.left = Math.max(4, Math.min(wrap.clientWidth - 230, p[0] + 14)) + "px"; tip.style.top = Math.max(4, p[1] - 12) + "px"; }
+          + (gate && v.p.s < -9e4 ? "" : gate || f === v.p.a ? `From ${esc(cityName(v.p.a.o))}, ${gate ? "in at" : "due at"} ${clock(v.p.s)}<br>` : "") + (gate || f === v.p.b ? `To ${esc(cityName(v.p.b.d))}, ${gate ? "out at" : "left at"} ${clock(v.p.e)}<br>` : "") + `${esc(gateSaid(v.p.gate))}${gate ? "" : ", " + apSay[v.q.st]}`; tip.style.left = Math.max(4, Math.min(wrap.clientWidth - 230, p[0] + 14)) + "px"; tip.style.top = Math.max(4, p[1] - 12) + "px"; }
       return; }
     if(e.pointerType === "mouse" && !e.buttons){ down.clear(); APV.drag = false; return; }
     const o = down.get(e.pointerId); if(!moved && Math.hypot(p[0] - o[0], p[1] - o[1]) < 5) return;

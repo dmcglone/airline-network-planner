@@ -4,12 +4,13 @@ function nowAt(ap){ const d=new Date();
   return mod(d.getUTCHours()*60+d.getUTCMinutes()+off(ap),1440); }
 const NO_DELAY = {late: 0, why: ""};
 const delayOf = (f, leaving) => $("#bIrr").checked ? dayDelay(f, leaving) : NO_DELAY;   // opt-in
-function statusDep(t,now,del){
+/* `lead` is how long before it goes that boarding starts, from src/gate.js. */
+function statusDep(t,now,del,lead){
   const d=mod(t+del-now,1440);
   if(del>=15 && d>2) return ["late","Delayed "+hhmm(t+del)];
   if(d>1380) return ["past","Departed"];
-  if(d<=15) return ["brd","Final call"];
-  if(d<=45) return ["brd","Boarding"];
+  if(d<=finalCall(lead)) return ["brd","Final call"];
+  if(d<=lead) return ["brd","Boarding"];
   if(d<=120) return ["go","On time"];
   return ["","Scheduled"];
 }
@@ -46,18 +47,21 @@ function drawBoard(){
     .map(([k,v])=>`<div><div class="k">${esc(k)}</div><div class="v">${esc(String(v))}</div></div>`).join("");
 
   const dep=boardRows(deps,now,when,"dep"), arr=boardRows(arrs,now,when,"arr");
+  const leave=leavingFrom(ap, $("#bIrr").checked ? dayOf(M, st) : null), lead=f=>{ const p=leave.get(f.id); return p ? p.e-boardsAt(f.t,p.s,p.e) : 30; };
+  const gate=(f,isDep)=>{ const g=isDep?f.gDep:f.gArr, n=named && gateName(ap,g);
+    return n ? `<button class="fg-b" data-gate="${esc(g)}"${isDep?` data-gatefn="${f.fn}"`:""} title="See the gate screen">${esc(n)}</button>` : "—"; };
   const mk=(title,rows,isDep)=>{
     const head=`<div class="fhead"><h3>${title}</h3><span class="clk">${ap} · ${hhmm(now)}</span></div>`;
     if(!rows.length) return `<div class="fids-inner">${head}<div class="empty">No movements.</div></div>`;
     const body=rows.map(f=>{
       const t=isDep?f.dep:f.arr, {late:del, why}=delayOf(f, isDep);
-      const [cls,txt]=isDep?statusDep(t,now,del):statusArr(t,now,del);
+      const [cls,txt]=isDep?statusDep(t,now,del,lead(f)):statusArr(t,now,del);
       const other=isDep?f.d:f.o, oa=AP[other];
       return `<tr><td class="t">${hhmm(t)}${del?`<div class="sub" style="color:#FF7A6B">${hhmm(t+del)}</div>`:""}</td>`
         +`<td class="t">${finUse(15, f.t)}${esc(flightNo(f.fn))}</td>`
         +`<td><span class="city">${esc(oa?cityName(other):other)}</span> <span class="sub">${other}</span>`
         +`<div class="sub">${esc(oa?oa[0]:"")}</div></td>`
-        +`<td class="gate">${named && esc(gateName(ap, isDep?f.gDep:f.gArr)) || "—"}</td>`
+        +`<td class="gate">${gate(f,isDep)}</td>`
         +`<td>${f.t}<div class="sub">${SPEC[f.t].seats} seats</div></td>`
         +`<td class="st ${cls}">${esc(txt)}${why?`<div class="sub">${esc(why)}</div>`:""}${f.dow<7?`<div class="sub">${f.dow} days/wk</div>`:""}</td></tr>`;
     }).join("");
@@ -68,7 +72,7 @@ function drawBoard(){
   $("#fidsDep").innerHTML=mk("Departures",dep,true);
   $("#fidsArr").innerHTML=mk("Arrivals",arr,false);
   clearInterval(boardTick);
-  boardTick=setInterval(()=>{ if(tab==="board") drawBoard(); }, 30000);
+  boardTick=setInterval(()=>{ if(tab==="board" && !GS) drawBoard(); }, 30000);
 }
 /* board picker */
 (function(){
@@ -87,6 +91,7 @@ function drawBoard(){
   inp.addEventListener("blur",()=>setTimeout(()=>{box.hidden=true;},150));
   $("#bSee").onclick=()=>guard(()=>openAirport(boardAp));
   $("#bWhen").onchange=drawBoard; $("#bIrr").onchange=drawBoard;
+  $("#fidsDep").parentElement.addEventListener("click",e=>{ const b=e.target.closest("[data-gate]"); if(b) guard(()=>openGate({ap:boardAp, label:b.dataset.gate}, +b.dataset.gatefn||0)); });
   $("#mStation").onchange=()=>{drawMap(); requestAnimationFrame(()=>{restyle(); drawPlanes();});};
   $("#mType").onchange=()=>{drawMap(); requestAnimationFrame(()=>{restyle(); drawPlanes();});}; $("#mLab").onchange=()=>drawMap();
 })();
